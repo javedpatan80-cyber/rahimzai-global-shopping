@@ -48,5 +48,5 @@ function update(){document.getElementById('count').textContent=cart.reduce((s,x)
 function change(id,n){let x=cart.find(p=>p.id===id);if(x){x.qty+=n;if(x.qty<=0)cart=cart.filter(p=>p.id!==id)}update()}
 function openCart(){document.getElementById('modal').style.display='flex';update()}function closeCart(){document.getElementById('modal').style.display='none'}
 function checkout(){if(!cart.length){alert('Your cart is empty.');return}let name=document.getElementById('customer').value.trim(),phone=document.getElementById('phone').value.trim(),address=document.getElementById('address').value.trim();if(!name||!phone||!address){alert('Please enter your name, phone number and delivery address.');return}let msg='Hello RAHIMZAI GLOBAL SHOPPING, I want to place an order:%0A%0A'+cart.map(x=>encodeURIComponent(x.name+' × '+x.qty)).join('%0A')+'%0A%0AName: '+encodeURIComponent(name)+'%0APhone: '+encodeURIComponent(phone)+'%0AAddress: '+encodeURIComponent(address)+'%0ANotes: '+encodeURIComponent(document.getElementById('notes').value);window.open('https://wa.me/93789630237?text='+msg,'_blank')}
-render();update();
+render();update();loadStoreProducts();
 </script></body></html>
