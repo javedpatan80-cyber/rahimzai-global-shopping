@@ -41,3 +41,30 @@ with check (
 
 grant insert on public.store_orders to anon, authenticated;
 grant select, update on public.store_orders to authenticated;
+
+-- Secure customer order tracking: both tracking code and phone are required.
+alter table public.store_orders add column if not exists tracking_code text;
+create unique index if not exists store_orders_tracking_code_uidx
+on public.store_orders (tracking_code) where tracking_code is not null;
+
+create or replace function public.track_store_order(p_tracking_code text, p_phone text)
+returns jsonb
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  select jsonb_build_object(
+    'tracking_code', tracking_code,
+    'status', status,
+    'created_at', created_at,
+    'total', total,
+    'items', items
+  )
+  from public.store_orders
+  where tracking_code = upper(trim(p_tracking_code))
+    and customer_phone = trim(p_phone)
+  limit 1;
+$$;
+
+revoke all on function public.track_store_order(text, text) from public;
+grant execute on function public.track_store_order(text, text) to anon, authenticated;
