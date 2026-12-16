@@ -26,7 +26,7 @@ const products=[
 let category='All',cart=[];
 function render(){let q=(document.getElementById('search')?.value||'').toLowerCase();document.getElementById('grid').innerHTML=products.filter(p=>(category==='All'||p.cat===category)&&p.name.toLowerCase().includes(q)).map(p=>'<article class="product"><img src="'+p.img+'" alt="'+p.name+'"><div class="pbody"><div class="tag">'+p.cat+'</div><h3>'+p.name+'</h3><div class="price">'+p.price+'</div><button class="add" onclick="add('+p.id+')">ADD TO CART</button></div></article>').join('')}
 function setCat(c,b){category=c;document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));b.classList.add('active');render()}
-function add(id){let p=products.find(x=>x.id===id),item=cart.find(x=>x.id===id);if(item)item.qty++;else cart.push({...p,qty:1});update()}
+function add(id){let p=products.find(x=>x.id===id),item=cart.find(x=>x.id===id);if(item)item.qty++;else cart.push({...p,qty:1});update();openCart()}
 function update(){document.getElementById('count').textContent=cart.reduce((s,x)=>s+x.qty,0);document.getElementById('cartitems').innerHTML=cart.length?cart.map(x=>'<div class="cartrow"><div><b>'+x.name+'</b><div class="sub">'+x.price+'</div></div><div class="qty"><button onclick="change('+x.id+',-1)">−</button> '+x.qty+' <button onclick="change('+x.id+',1)">+</button></div></div>').join(''):'<p class="sub">Your cart is empty.</p>'}
 function change(id,n){let x=cart.find(p=>p.id===id);if(x){x.qty+=n;if(x.qty<=0)cart=cart.filter(p=>p.id!==id)}update()}
 function openCart(){document.getElementById('modal').style.display='flex';update()}function closeCart(){document.getElementById('modal').style.display='none'}
