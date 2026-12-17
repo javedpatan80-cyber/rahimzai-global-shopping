@@ -156,7 +156,7 @@ async function customerSignIn(){
  if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
  status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
 }
-async function refreshCustomerAccount(){
+async async function refreshCustomerAccount(){
  const {data}=await supabaseClient.auth.getUser();const user=data?.user;
  currentCustomer=user&&user.user_metadata?.account_type==="customer"?user:null;
  const button=document.getElementById("customerAccountButton"),section=document.getElementById("customer-account");
