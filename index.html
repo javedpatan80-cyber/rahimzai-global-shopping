@@ -239,7 +239,17 @@ async function askStorefrontProduct(productId,storeId){
  const message="Hello, I am interested in this product.\nProduct: "+p.name+"\nStore: "+p.seller_stores.store_name+"\nPrice: "+p.price+" "+p.currency+"\nPlease share availability and ordering details.";
  window.open("https://wa.me/93789630237?text="+encodeURIComponent(message),"_blank");
 }
-function askSellerProduct(id){const p=marketplaceSellerProducts.find(x=>String(x.id)===String(id));if(p)orderSellerProduct(p.id,p.storeId)}
+function askSellerProduct(id){
+ const p=marketplaceSellerProducts.find(x=>String(x.id)===String(id))||{id,storeId:"969babe6-5b05-4518-b826-850b712e91a3"};
+ const authModal=document.getElementById("customerAuthModal");
+ const authStatus=document.getElementById("customerAuthStatus");
+ authModal.style.display="flex";
+ authStatus.textContent="Checking your account...";
+ orderSellerProduct(p.id,p.storeId).then(()=>{}).catch(err=>{
+  console.error("Buy Now failed:",err);
+  authStatus.textContent="Could not start checkout: "+(err?.message||"Please refresh and try again.");
+ });
+}
 async function loadAdminProducts(){const box=document.getElementById("adminProductList");box.textContent="Loading...";const {data,error}=await supabaseClient.from("store_products").select("*").order("created_at",{ascending:false});if(error){box.textContent="Could not load products: "+error.message;return}if(!data.length){box.textContent="No products yet. Add your first product above.";return}box.innerHTML=data.map(p=>'<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:10px 0"><img src="'+(p.image_url||"https://placehold.co/80x80")+'" style="width:58px;height:58px;object-fit:cover;border-radius:4px"><div style="flex:1"><b>'+escapeHtml(p.name)+'</b><div class="sub">'+escapeHtml(p.category)+' · '+Number(p.price).toLocaleString()+' AFN</div></div><button class="filter" onclick="editProduct(\''+p.id+'\')">Edit</button><button class="filter" onclick="deleteProduct(\''+p.id+'\')">Delete</button></div>').join("")}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function clearProductForm(){editingProductId=null;["prodName","prodPrice","prodCategory","prodDesc","prodImage"].forEach(id=>document.getElementById(id).value="")}
@@ -291,7 +301,12 @@ let currentSellerCheckoutProduct=null;
 function closeSellerCheckout(){document.getElementById("sellerCheckoutModal").style.display="none";currentSellerCheckoutProduct=null;}
 async function orderSellerProduct(productId,storeId){
  const {data:authData}=await supabaseClient.auth.getUser();
- if(!authData?.user||authData.user.user_metadata?.account_type!=="customer"){openCustomerAuth();alert("Please sign in or create a customer account before ordering.");return;}
+ if(!authData?.user||authData.user.user_metadata?.account_type!=="customer"){
+  openCustomerAuth();
+  document.getElementById("customerAuthStatus").textContent="Please sign in or create a customer account to continue your order.";
+  return;
+ }
+ closeCustomerAuth();
  const {data:p,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,stock_quantity,seller_stores!inner(store_name)").eq("id",productId).eq("store_id",storeId).eq("is_active",true).maybeSingle();
  if(error||!p){alert("This product is no longer available. Please refresh the page.");return;}
  if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&Number(p.stock_quantity)<1){alert("This product is out of stock.");await loadStoreProducts();return;}
