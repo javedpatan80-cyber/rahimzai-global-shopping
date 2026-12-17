@@ -152,9 +152,16 @@ async function loadAdminOrders(){
 }
 async function adminUpdateSellerOrderStatus(id){
  const status=document.getElementById("admin-seller-status-"+id).value;
- const {error}=await supabaseClient.rpc("admin_update_seller_order_status",{p_order_id:id,p_status:status});
- if(error){alert("Could not update seller order: "+error.message);return}
- alert("Marketplace seller order status updated.");
+ const waWindow=window.open("about:blank","_blank");
+ const {data:order,error}=await supabaseClient.rpc("admin_update_seller_order_status",{p_order_id:id,p_status:status});
+ if(error){if(waWindow)waWindow.close();alert("Could not update seller order: "+error.message);return}
+ let phone=String(order?.customer_phone||"").replace(/[^0-9]/g,"");
+ if(phone.startsWith("0"))phone="93"+phone.slice(1);
+ else if(phone.length===9)phone="93"+phone;
+ const statusText={pending:"Pending — we received your order.",confirmed:"Confirmed — your order is confirmed.",shipped:"Shipped — your order is on the way.",delivered:"Delivered — your order has been delivered.",cancelled:"Cancelled — your order was cancelled."};
+ const message="Hello "+(order?.customer_name||"")+"! Your RAHIMZAI GLOBAL SHOPPING order status has been updated.\\n\\nProduct: "+(order?.product_name||"Your product")+"\\nStatus: "+(statusText[order?.status]||order?.status||status)+"\\nTracking code: "+(order?.tracking_code||"Please use your original tracking code.")+"\\nTotal: "+(order?.total??"")+" "+(order?.currency||"")+"\\n\\nThank you for shopping with us!";
+ if(waWindow&&phone.length>=10){waWindow.location.href="https://wa.me/"+phone+"?text="+encodeURIComponent(message);alert("Order status updated. WhatsApp opened with the customer message. Press Send in WhatsApp to deliver it.");}
+ else{if(waWindow)waWindow.close();alert("Order status updated, but WhatsApp could not open. The customer phone number must include its country code.");}
  await loadAdminOrders();
 }
 async function updateOrderStatus(id){const status=document.getElementById("status-"+id).value;const waWindow=window.open("about:blank","_blank");const {error}=await supabaseClient.from("store_orders").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(error){if(waWindow)waWindow.close();alert("Could not update order: "+error.message);return}const {data:order, error:readError}=await supabaseClient.from("store_orders").select("customer_name,customer_phone,tracking_code,status").eq("id",id).single();if(readError||!order){if(waWindow)waWindow.close();alert("Order status updated, but customer details could not be loaded.");await loadAdminOrders();return}let phone=String(order.customer_phone||"").replace(/[^0-9]/g,"");if(phone.startsWith("0"))phone="93"+phone.slice(1);const statusText={pending:"Pending — we received your order.",confirmed:"Confirmed — your order is confirmed.",shipped:"Shipped — your order is on the way.",delivered:"Delivered — your order has been delivered.",cancelled:"Cancelled — your order was cancelled."};const message="Hello "+(order.customer_name||"")+"! Your RAHIMZAI GLOBAL SHOPPING order status has been updated.\\n\\nStatus: "+(statusText[order.status]||order.status)+"\\nTracking code: "+(order.tracking_code||"Please use your original tracking code.")+"\\n\\nThank you for shopping with us!";if(waWindow&&phone.length>=10){waWindow.location.href="https://wa.me/"+phone+"?text="+encodeURIComponent(message);alert("Order status updated. WhatsApp opened with the customer message. Press Send in WhatsApp to deliver it.");}else{if(waWindow)waWindow.close();alert("Order status updated, but WhatsApp could not open. Check the customer's phone number.");}await loadAdminOrders()}
