@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#17202a"/>
+<path d="M112 150h288v42H112zm0 85h288v42H112zm0 85h190v42H112z" fill="#c6a15b"/>
+<path d="M350 320l44 44-44 44" fill="none" stroke="#f8f5ed" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="125" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="700" fill="#f8f5ed">RGS</text>
+</svg>
