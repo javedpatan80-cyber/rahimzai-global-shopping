@@ -379,11 +379,17 @@ async function sellerLoadOrders(){
  box.textContent="Loading customer orders...";
  const {data,error}=await supabaseClient.from("seller_orders").select("*").eq("store_id",currentSellerStore.id).order("created_at",{ascending:false}).limit(100);
  if(error){box.textContent="Could not load orders: "+error.message;return}
- const rows=data||[],counts={pending:0,confirmed:0,shipped:0,delivered:0,cancelled:0};
- rows.forEach(o=>{if(counts[o.status]!==undefined)counts[o.status]++});
+ const rows=data||[],counts={pending:0,confirmed:0,shipped:0,delivered:0,cancelled:0},grossByCurrency={},deliveredByCurrency={};
+ rows.forEach(o=>{
+  if(counts[o.status]!==undefined)counts[o.status]++;
+  const currency=String(o.currency||"USD").toUpperCase(),amount=Number(o.total)||0;
+  if(o.status!=="cancelled")grossByCurrency[currency]=(grossByCurrency[currency]||0)+amount;
+  if(o.status==="delivered")deliveredByCurrency[currency]=(deliveredByCurrency[currency]||0)+amount;
+ });
+ const moneySummary=totals=>Object.entries(totals).length?Object.entries(totals).map(([currency,total])=>total.toLocaleString(undefined,{maximumFractionDigits:2})+" "+currency).join(" · "):"0";
  const {count:productCount,error:productCountError}=await supabaseClient.from("seller_products").select("id",{count:"exact",head:true}).eq("store_id",currentSellerStore.id);
  const stats=document.getElementById("sellerDashboardStats");
- if(stats)stats.innerHTML='<div class="seller-stat"><span class="sub">Products listed</span><strong>'+(productCountError?"—":String(productCount||0))+'</strong></div><div class="seller-stat"><span class="sub">Total orders</span><strong>'+rows.length+'</strong></div><div class="seller-stat"><span class="sub">Awaiting action</span><strong>'+counts.pending+'</strong></div>';
+ if(stats)stats.innerHTML='<div class="seller-stat"><span class="sub">Products listed</span><strong>'+(productCountError?"—":String(productCount||0))+'</strong></div><div class="seller-stat"><span class="sub">Total orders</span><strong>'+rows.length+'</strong></div><div class="seller-stat"><span class="sub">Awaiting action</span><strong>'+counts.pending+'</strong></div><div class="seller-stat"><span class="sub">Gross order value (excl. cancelled)</span><strong>'+escapeHtml(moneySummary(grossByCurrency))+'</strong></div><div class="seller-stat"><span class="sub">Delivered order value</span><strong>'+escapeHtml(moneySummary(deliveredByCurrency))+'</strong></div><div class="seller-stat"><span class="sub">In progress</span><strong>'+(counts.confirmed+counts.shipped)+'</strong></div>';
  if(!rows.length){box.innerHTML='<div class="seller-order-card"><p class="sub">No customer orders yet. New orders will appear here automatically when customers purchase from your store.</p></div>';return}
  box.innerHTML=rows.map(o=>'<div class="seller-order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Order '+escapeHtml(o.tracking_code)+'</b><span class="tag">'+escapeHtml(o.status)+'</span></div><p>'+escapeHtml(o.product_name)+' × '+Number(o.quantity)+'<br>Customer: '+escapeHtml(o.customer_name)+'<br>Phone: '+escapeHtml(o.customer_phone)+'<br>Address: '+escapeHtml(o.delivery_address)+'</p><b>'+Number(o.total).toLocaleString()+' '+escapeHtml(o.currency)+'</b><select id="seller-order-status-'+o.id+'" style="padding:11px;width:100%;margin:10px 0;border:1px solid #ddd;border-radius:8px"><option value="pending" '+(o.status==="pending"?"selected":"")+' >Pending</option><option value="confirmed" '+(o.status==="confirmed"?"selected":"")+' >Confirmed</option><option value="shipped" '+(o.status==="shipped"?"selected":"")+' >Shipped</option><option value="delivered" '+(o.status==="delivered"?"selected":"")+' >Delivered</option><option value="cancelled" '+(o.status==="cancelled"?"selected":"")+' >Cancelled</option></select><button class="filter" onclick="sellerUpdateOrderStatus(\''+o.id+'\')">Save status</button></div>').join("");
 }
