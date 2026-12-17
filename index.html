@@ -296,9 +296,11 @@ async function sellerLoadOrders(){
 }
 async function sellerUpdateOrderStatus(id){
  const status=document.getElementById("seller-order-status-"+id).value;
- const {error}=await supabaseClient.from("seller_orders").update({status,updated_at:new Date().toISOString()}).eq("id",id).eq("store_id",currentSellerStore.id);
+ const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
  if(error){alert("Could not update order: "+error.message);return}
- alert("Order status updated.");await sellerLoadOrders();
+ alert("Order status updated successfully.");
+ await sellerLoadOrders();
+ await loadStoreProducts();
 }
 
 let sellerEditingProductId=null;
