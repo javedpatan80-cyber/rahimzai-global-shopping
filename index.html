@@ -156,7 +156,7 @@ async function customerSignIn(){
  if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
  status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
 }
-async async function refreshCustomerAccount(){
+async function refreshCustomerAccount(){
  const {data}=await supabaseClient.auth.getUser();const user=data?.user;
  currentCustomer=user&&user.user_metadata?.account_type==="customer"?user:null;
  const button=document.getElementById("customerAccountButton"),section=document.getElementById("customer-account");
@@ -204,7 +204,7 @@ async function loadCustomerWishlist(){
  const {data,error}=await supabaseClient.from("customer_wishlist").select("id,product_id,created_at,seller_products(name,price,currency,image_url,category)").eq("customer_id",currentCustomer.id).order("created_at",{ascending:false});
  if(error){box.textContent="Could not load wishlist. Please refresh.";return;}
  if(!data?.length){box.textContent="You have not saved any products yet.";return;}
- box.innerHTML=data.map(w=>'<div class="seller-product-row"><img src="'+escapeHtml(w.seller_products?.image_url||"https://placehold.co/80x80?text=Product")+'" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:8px;background:#f7f7f5"><div class="seller-product-main"><b>'+escapeHtml(w.seller_products?.name||"Product unavailable")+'</b><div class="sub">'+escapeHtml(w.seller_products?.category||"")+' · '+(w.seller_products?Number(w.seller_products.price).toLocaleString()+" "+escapeHtml(w.seller_products.currency):"")+'</div></div><button class="filter" onclick="removeWishlistItem(\\''+w.id+'\\')">Remove</button></div>').join("");
+ box.innerHTML=data.map(w=>'<div class="seller-product-row"><img src="'+escapeHtml(w.seller_products?.image_url||"https://placehold.co/80x80?text=Product")+'" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:8px;background:#f7f7f5"><div class="seller-product-main"><b>'+escapeHtml(w.seller_products?.name||"Product unavailable")+'</b><div class="sub">'+escapeHtml(w.seller_products?.category||"")+' · '+(w.seller_products?Number(w.seller_products.price).toLocaleString()+" "+escapeHtml(w.seller_products.currency):"")+'</div></div><button class="filter" onclick="removeWishlistItem(&quot;'+w.id+'&quot;)">Remove</button></div>').join("");
 }
 async function removeWishlistItem(id){
  const {error}=await supabaseClient.from("customer_wishlist").delete().eq("id",id);
@@ -241,7 +241,7 @@ async function loadStoreProducts(){
    grid.innerHTML=marketplaceSellerProducts.map(p=>{
     const id=String(p.id),stockNote=p.stock!==null&&p.stock!==undefined?'<div class="store-product-note">'+(Number(p.stock)>0?'In stock: '+Number(p.stock):'Out of stock')+'</div>':'';
     const disabled=p.stock!==null&&p.stock!==undefined&&Number(p.stock)<=0;
-    return '<article class="product"><img src="'+escapeHtml(p.img)+'" alt="'+escapeHtml(p.name)+'"><div class="pbody"><div class="tag">'+escapeHtml(p.cat)+' · Marketplace</div><h3>'+escapeHtml(p.name)+'</h3><div class="store-product-note">Seller: '+escapeHtml(p.storeName)+'</div><div class="price">'+escapeHtml(p.price)+'</div>'+stockNote+'<button class="add" '+(disabled?'disabled':'')+' onclick="document.getElementById('customerAuthModal').style.display='flex';document.getElementById('customerAuthStatus').textContent='Please sign in or create an account to order.';askSellerProduct(\''+id+'\')">'+(disabled?'OUT OF STOCK':'BUY NOW')+'</button><div class="product-actions"><button class="filter" onclick="openProductReview(\''+id+'\',\'Product Reviews\')">★ Reviews</button><button class="filter" onclick="toggleWishlist(\''+id+'\',this)">♡ Save</button></div></div></article>';
+    return '<article class="product"><img src="'+escapeHtml(p.img)+'" alt="'+escapeHtml(p.name)+'"><div class="pbody"><div class="tag">'+escapeHtml(p.cat)+' · Marketplace</div><h3>'+escapeHtml(p.name)+'</h3><div class="store-product-note">Seller: '+escapeHtml(p.storeName)+'</div><div class="price">'+escapeHtml(p.price)+'</div>'+stockNote+'<button class="add" '+(disabled?'disabled':'')+' onclick="askSellerProduct(&quot;'+id+'&quot;)"">'+(disabled?'OUT OF STOCK':'BUY NOW')+'</button><div class="product-actions"><button class="filter" onclick="openProductReview(\''+id+'\',\'Product Reviews\')">★ Reviews</button><button class="filter" onclick="toggleWishlist(\''+id+'\',this)">♡ Save</button></div></div></article>';
    }).join("");
   }else{
    render();
