@@ -191,10 +191,14 @@ let products=[
 let editingProductId=null;
 let marketplaceSellerProducts=[];
 async function loadStoreProducts(){
- const {data,error}=await supabaseClient.from("store_products").select("*").eq("is_active",true).order("created_at",{ascending:false});
- if(!error&&data&&data.length){products=data.map(p=>({id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" AFN",img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description}))}
- const sellerResult=await supabaseClient.from("seller_products").select("id,name,price,currency,category,description,image_url,stock_quantity,store_id,seller_stores!inner(store_name,slug,is_active)").eq("is_active",true).eq("seller_stores.is_active",true).order("created_at",{ascending:false});
- if(!sellerResult.error&&sellerResult.data){marketplaceSellerProducts=sellerResult.data.map(p=>({id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" "+p.currency,img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description,stock:p.stock_quantity,isSeller:true,storeName:p.seller_stores.store_name,storeSlug:p.seller_stores.slug,storeId:p.store_id}))}
+ const {data:storeItems,error:storeItemsError}=await supabaseClient.from("store_products").select("*").eq("is_active",true).order("created_at",{ascending:false});
+ if(!storeItemsError&&storeItems?.length){products=storeItems.map(p=>({id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" AFN",img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description}))}
+ const {data:stores,error:storesError}=await supabaseClient.from("seller_stores").select("id,store_name,slug").eq("is_active",true);
+ if(storesError){console.error("Marketplace stores could not be loaded:",storesError);render();return;}
+ const activeStores=new Map((stores||[]).map(s=>[s.id,s]));
+ const {data:items,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,category,description,image_url,stock_quantity,store_id").eq("is_active",true).order("created_at",{ascending:false});
+ if(error){console.error("Marketplace products could not be loaded:",error);render();return;}
+ marketplaceSellerProducts=(items||[]).filter(p=>activeStores.has(p.store_id)).map(p=>{const store=activeStores.get(p.store_id);return {id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" "+p.currency,img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description,stock:p.stock_quantity,isSeller:true,storeName:store.store_name,storeSlug:store.slug,storeId:p.store_id}});
  render();
 }
 async function loadStorefrontRoute(){
@@ -466,7 +470,20 @@ async function toggleWishlist(id,button){
  if(existing){const {error}=await supabaseClient.from("customer_wishlist").delete().eq("id",existing.id);if(error){alert("Could not remove item: "+error.message);return;}button.classList.remove("wishlist-active");button.textContent="♡ Save";}
  else{const {error}=await supabaseClient.from("customer_wishlist").insert({customer_id:user.id,product_id:id});if(error){alert("Could not save item: "+error.message);return;}button.classList.add("wishlist-active");button.textContent="♥ Saved";}
 }
-function render(){let q=(document.getElementById('search')?.value||'').toLowerCase();const allProducts=[...products,...marketplaceSellerProducts];document.getElementById('grid').innerHTML=allProducts.filter(p=>(category==='All'||p.cat===category)&&p.name.toLowerCase().includes(q)).map(p=>'<article class="product"><img src="'+escapeHtml(p.img)+'" alt="'+escapeHtml(p.name)+'"><div class="pbody"><div class="tag">'+escapeHtml(p.cat)+(p.isSeller?' · Marketplace':'')+'</div><h3>'+escapeHtml(p.name)+'</h3>'+(p.isSeller?'<a class="store-link" href="?store='+encodeURIComponent(p.storeSlug)+'">Visit store: '+escapeHtml(p.storeName)+'</a>':'')+'<div class="price">'+escapeHtml(p.price)+'</div>'+(p.isSeller&&p.stock!==null&&p.stock!==undefined?'<div class="store-product-note">'+(Number(p.stock)>0?'In stock: '+Number(p.stock):'Out of stock')+'</div>':'')+'<button class="add" '+(p.isSeller&&p.stock!==null&&p.stock!==undefined&&Number(p.stock)<=0?'disabled':'')+' onclick="'+(p.isSeller?'askSellerProduct(\''+String(p.id)+'\')':'add(\''+String(p.id)+'\')')+'">'+(p.isSeller?(p.stock!==null&&p.stock!==undefined&&Number(p.stock)<=0?'OUT OF STOCK':'BUY NOW'):'ADD TO CART')+'</button>'+(p.isSeller?'<div class="product-actions"><button class="filter" onclick="openProductReview(\\''+String(p.id)+'\\',\\''+escapeHtml(p.name)+'\\')">★ Reviews</button><button class="filter" onclick="toggleWishlist(\\''+String(p.id)+'\\',this)">♡ Save</button></div>':'')+'</div></article>').join('')}
+function render(){
+ const q=(document.getElementById("search")?.value||"").toLowerCase();
+ const allProducts=[...products,...marketplaceSellerProducts];
+ document.getElementById("grid").innerHTML=allProducts.filter(p=>(category==="All"||p.cat===category)&&p.name.toLowerCase().includes(q)).map(p=>{
+  const id=String(p.id);
+  const seller=p.isSeller===true;
+  const stockNote=seller&&p.stock!==null&&p.stock!==undefined?'<div class="store-product-note">'+(Number(p.stock)>0?'In stock: '+Number(p.stock):'Out of stock')+'</div>':'';
+  const buyDisabled=seller&&p.stock!==null&&p.stock!==undefined&&Number(p.stock)<=0;
+  const buyLabel=seller?(buyDisabled?'OUT OF STOCK':'BUY NOW'):'ADD TO CART';
+  const storeLink=seller?'<a class="store-link" href="?store='+encodeURIComponent(p.storeSlug)+'">Visit store: '+escapeHtml(p.storeName)+'</a>':'';
+  const extra=seller?'<div class="product-actions"><button class="filter" onclick="openProductReview(\''+id+'\',\'Product Reviews\')">★ Reviews</button><button class="filter" onclick="toggleWishlist(\''+id+'\',this)">♡ Save</button></div>':'';
+  return '<article class="product"><img src="'+escapeHtml(p.img)+'" alt="'+escapeHtml(p.name)+'"><div class="pbody"><div class="tag">'+escapeHtml(p.cat)+(seller?' · Marketplace':'')+'</div><h3>'+escapeHtml(p.name)+'</h3>'+storeLink+'<div class="price">'+escapeHtml(p.price)+'</div>'+stockNote+'<button class="add" '+(buyDisabled?'disabled':'')+' onclick="'+(seller?'askSellerProduct(\''+id+'\')':'add(\''+id+'\')')+'">'+buyLabel+'</button>'+extra+'</div></article>';
+ }).join("");
+}
 function setCat(c,b){category=c;document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));b.classList.add('active');render()}
 function add(id){let p=products.find(x=>String(x.id)===String(id)),item=cart.find(x=>String(x.id)===String(id));if(!p)return;if(item)item.qty++;else cart.push({...p,qty:1});update();openCart()}
 function update(){document.getElementById('count').textContent=cart.reduce((s,x)=>s+x.qty,0);document.getElementById('cartitems').innerHTML=cart.length?cart.map(x=>'<div class="cartrow"><div><b>'+escapeHtml(x.name)+'</b><div class="sub">'+escapeHtml(x.price)+'</div></div><div class="qty"><button onclick="change(\''+String(x.id)+'\',-1)">−</button> '+x.qty+' <button onclick="change(\''+String(x.id)+'\',1)">+</button></div></div>').join(''):'<p class="sub">Your cart is empty.</p>'}
