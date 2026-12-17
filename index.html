@@ -240,12 +240,20 @@ async function askStorefrontProduct(productId,storeId){
  window.open("https://wa.me/93789630237?text="+encodeURIComponent(message),"_blank");
 }
 function askSellerProduct(id){
- const p=marketplaceSellerProducts.find(x=>String(x.id)===String(id))||{id,storeId:"969babe6-5b05-4518-b826-850b712e91a3"};
  const authModal=document.getElementById("customerAuthModal");
  const authStatus=document.getElementById("customerAuthStatus");
+ if(!authModal||!authStatus){alert("Customer account window is unavailable. Please refresh the page.");return;}
  authModal.style.display="flex";
+ authModal.style.zIndex="99999";
  authStatus.textContent="Checking your account...";
- orderSellerProduct(p.id,p.storeId).then(()=>{}).catch(err=>{
+ let p={id:String(id),storeId:"969babe6-5b05-4518-b826-850b712e91a3"};
+ try{
+  if(typeof marketplaceSellerProducts!=="undefined"&&Array.isArray(marketplaceSellerProducts)){
+   const found=marketplaceSellerProducts.find(x=>String(x.id)===String(id));
+   if(found)p={...p,...found,storeId:found.storeId||found.store_id||p.storeId};
+  }
+ }catch(e){console.warn("Product lookup fallback used",e);}
+ orderSellerProduct(p.id,p.storeId).catch(err=>{
   console.error("Buy Now failed:",err);
   authStatus.textContent="Could not start checkout: "+(err?.message||"Please refresh and try again.");
  });
