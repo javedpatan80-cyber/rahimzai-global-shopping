@@ -191,15 +191,25 @@ let products=[
 let editingProductId=null;
 let marketplaceSellerProducts=[];
 async function loadStoreProducts(){
- const {data:storeItems,error:storeItemsError}=await supabaseClient.from("store_products").select("*").eq("is_active",true).order("created_at",{ascending:false});
- if(!storeItemsError&&storeItems?.length){products=storeItems.map(p=>({id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" AFN",img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description}))}
- const {data:stores,error:storesError}=await supabaseClient.from("seller_stores").select("id,store_name,slug").eq("is_active",true);
- if(storesError){console.error("Marketplace stores could not be loaded:",storesError);render();return;}
- const activeStores=new Map((stores||[]).map(s=>[s.id,s]));
- const {data:items,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,category,description,image_url,stock_quantity,store_id").eq("is_active",true).order("created_at",{ascending:false});
- if(error){console.error("Marketplace products could not be loaded:",error);render();return;}
- marketplaceSellerProducts=(items||[]).filter(p=>activeStores.has(p.store_id)).map(p=>{const store=activeStores.get(p.store_id);return {id:p.id,name:p.name,cat:p.category,price:Number(p.price).toLocaleString()+" "+p.currency,img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description,stock:p.stock_quantity,isSeller:true,storeName:store.store_name,storeSlug:store.slug,storeId:p.store_id}});
- render();
+ const grid=document.getElementById("grid");
+ if(grid)grid.innerHTML='<p class="sub">Loading marketplace products...</p>';
+ try{
+  const {data:items,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,category,description,image_url,stock_quantity,store_id").eq("is_active",true).order("created_at",{ascending:false});
+  if(error)throw error;
+  let stores=[];
+  const {data:storeRows,error:storesError}=await supabaseClient.from("seller_stores").select("id,store_name,slug").eq("is_active",true);
+  if(!storesError)stores=storeRows||[];
+  const activeStores=new Map(stores.map(s=>[s.id,s]));
+  marketplaceSellerProducts=(items||[]).map(p=>{
+   const store=activeStores.get(p.store_id);
+   return {id:p.id,name:p.name,cat:p.category||"Other",price:Number(p.price).toLocaleString()+" "+(p.currency||"USD"),img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description,stock:p.stock_quantity,isSeller:true,storeName:store?.store_name||"Marketplace Seller",storeSlug:store?.slug||"",storeId:p.store_id};
+  });
+  render();
+  if(!marketplaceSellerProducts.length&&grid)grid.innerHTML='<p class="sub">No active marketplace products are available yet.</p>';
+ }catch(error){
+  console.error("Marketplace product loading failed:",error);
+  if(grid)grid.innerHTML='<p class="sub">Products could not be loaded. Please refresh the page. Details: '+escapeHtml(error.message||String(error))+'</p>';
+ }
 }
 async function loadStorefrontRoute(){
  const slug=new URLSearchParams(window.location.search).get("store");
