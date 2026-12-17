@@ -233,16 +233,37 @@ async function sellerLoadProducts(){
  box.innerHTML=data.map(p=>'<div class="seller-product-row"><div class="seller-product-main"><b>'+escapeHtml(p.name)+'</b><div class="sub">'+escapeHtml(p.category)+' · '+Number(p.price).toLocaleString()+' '+escapeHtml(p.currency)+' · '+(p.stock_quantity===null||p.stock_quantity===undefined?"Stock not tracked":"Stock: "+p.stock_quantity)+' · '+(p.is_active?"Active":"Hidden")+'</div></div><div class="seller-product-actions"><button class="filter" onclick="sellerEditProduct(\''+p.id+'\')">Edit</button><button class="filter" onclick="sellerToggleProduct(\''+p.id+'\','+(!p.is_active)+')">'+(p.is_active?"Hide":"Publish")+'</button><button class="filter" onclick="sellerDeleteProduct(\''+p.id+'\')">Delete</button></div></div>').join("");
 }
 
+let currentSellerCheckoutProduct=null;
+function closeSellerCheckout(){document.getElementById("sellerCheckoutModal").style.display="none";currentSellerCheckoutProduct=null;}
 async function orderSellerProduct(productId,storeId){
- const {data:authData}=await supabaseClient.auth.getUser();if(!authData?.user||authData.user.user_metadata?.account_type!=="customer"){openCustomerAuth();alert('Please sign in or create a customer account before ordering.');return;}
- const customer_name=prompt("Your full name:");if(!customer_name||!customer_name.trim())return;
- const customer_phone=prompt("Your phone number with country code:");if(!customer_phone||!customer_phone.trim())return;
- const delivery_address=prompt("Delivery address and city:");if(!delivery_address||!delivery_address.trim())return;
- const quantityText=prompt("Quantity:","1");if(quantityText===null)return;
- const quantity=Number(quantityText);if(!Number.isInteger(quantity)||quantity<1||quantity>100){alert("Enter a quantity from 1 to 100.");return}
- const {data,error}=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:productId,p_quantity:quantity,p_customer_name:customer_name.trim(),p_customer_phone:customer_phone.trim(),p_delivery_address:delivery_address.trim()});
- if(error){alert("Could not place order: "+error.message);return}
+ const {data:authData}=await supabaseClient.auth.getUser();
+ if(!authData?.user||authData.user.user_metadata?.account_type!=="customer"){openCustomerAuth();alert("Please sign in or create a customer account before ordering.");return;}
+ const {data:p,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,stock_quantity,seller_stores!inner(store_name)").eq("id",productId).eq("store_id",storeId).eq("is_active",true).maybeSingle();
+ if(error||!p){alert("This product is no longer available. Please refresh the page.");return;}
+ if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&Number(p.stock_quantity)<1){alert("This product is out of stock.");await loadStoreProducts();return;}
+ currentSellerCheckoutProduct={...p,storeId};
+ document.getElementById("sellerCheckoutProduct").textContent=p.name+" · "+p.seller_stores.store_name+" · "+Number(p.price).toLocaleString()+" "+p.currency+(p.stock_quantity===null||p.stock_quantity===undefined?"":" · Stock: "+p.stock_quantity);
+ document.getElementById("sellerCheckoutName").value=authData.user.user_metadata?.full_name||"";
+ document.getElementById("sellerCheckoutPhone").value=authData.user.user_metadata?.phone||"";
+ document.getElementById("sellerCheckoutAddress").value="";
+ document.getElementById("sellerCheckoutQuantity").value="1";
+ document.getElementById("sellerCheckoutQuantity").max=p.stock_quantity===null||p.stock_quantity===undefined?100:Math.min(100,Number(p.stock_quantity));
+ document.getElementById("sellerCheckoutStatus").textContent="Your order will be sent to the seller for confirmation.";
+ document.getElementById("sellerCheckoutModal").style.display="flex";
+}
+async function submitSellerCheckout(){
+ const p=currentSellerCheckoutProduct;if(!p)return;
+ const customer_name=document.getElementById("sellerCheckoutName").value.trim(),customer_phone=document.getElementById("sellerCheckoutPhone").value.trim(),delivery_address=document.getElementById("sellerCheckoutAddress").value.trim(),quantity=Number(document.getElementById("sellerCheckoutQuantity").value),status=document.getElementById("sellerCheckoutStatus");
+ if(customer_name.length<2||customer_phone.length<5||delivery_address.length<4){status.textContent="Please enter your name, phone number and full delivery address.";return;}
+ if(!Number.isInteger(quantity)||quantity<1||quantity>100){status.textContent="Enter a quantity from 1 to 100.";return;}
+ if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&quantity>Number(p.stock_quantity)){status.textContent="Only "+p.stock_quantity+" item(s) are currently available.";return;}
+ status.textContent="Submitting your order securely...";
+ const {data,error}=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
+ if(error){status.textContent=error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+error.message;await loadStoreProducts();return;}
+ closeSellerCheckout();
  alert("Order submitted! Tracking code: "+data.tracking_code+"\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\nKeep this code to track your order.");
+ await loadCustomerOrders();await loadStoreProducts();
+ if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
 }
 async function sellerLoadOrders(){
  const box=document.getElementById("sellerOrderList");if(!box||!currentSellerStore)return;
@@ -378,4 +399,4 @@ function change(id,n){let x=cart.find(p=>String(p.id)===String(id));if(x){x.qty+
 function openCart(){document.getElementById('modal').style.display='flex';update()}function closeCart(){document.getElementById('modal').style.display='none'}
 async function checkout(){if(!cart.length){alert('Your cart is empty.');return}const {data:authData}=await supabaseClient.auth.getUser();const customerUser=authData?.user;if(!customerUser||customerUser.user_metadata?.account_type!=="customer"){openCustomerAuth();alert('Please sign in or create a customer account before placing an order.');return}let name=document.getElementById('customer').value.trim(),phone=document.getElementById('phone').value.trim(),address=document.getElementById('address').value.trim(),notes=document.getElementById('notes').value.trim();if(!name||!phone||!address){alert('Please enter your name, phone number and delivery address.');return}const items=cart.map(x=>{const unit=Number(String(x.price).replace(/[^0-9.]/g,''));return {product_id:String(x.id),name:x.name,quantity:x.qty,unit_price:unit}});if(items.some(x=>!Number.isFinite(x.unit_price)||x.unit_price<=0)){alert('Some products have no confirmed price yet. Please contact us on WhatsApp to confirm the price before ordering.');return}const total=items.reduce((sum,x)=>sum+x.unit_price*x.quantity,0);const trackingCode='RGS-'+Math.random().toString(36).slice(2,10).toUpperCase();const msg='Hello RAHIMZAI GLOBAL SHOPPING, I have submitted an order. Please confirm:%0ATracking code: '+encodeURIComponent(trackingCode)+'%0A%0A'+cart.map(x=>encodeURIComponent(x.name+' × '+x.qty+' — '+x.price)).join('%0A')+'%0A%0ATotal: '+encodeURIComponent(total.toLocaleString()+' AFN')+'%0AName: '+encodeURIComponent(name)+'%0APhone: '+encodeURIComponent(phone)+'%0AAddress: '+encodeURIComponent(address)+'%0ANotes: '+encodeURIComponent(notes);const waWindow=window.open('about:blank','_blank');const {error}=await supabaseClient.from('store_orders').insert({customer_id:customerUser.id,customer_name:name,customer_phone:phone,delivery_address:address,notes,items,total,tracking_code:trackingCode});if(error){if(waWindow)waWindow.close();alert('Could not save your order: '+error.message);return}const orderMsg=msg;if(waWindow)waWindow.location.href='https://wa.me/93789630237?text='+orderMsg;else alert('Your order has been saved. Please contact us on WhatsApp.');cart=[];update();closeCart();alert('Your order was saved! Tracking code: '+trackingCode+'. Please keep this code to track your order.');}
 render();update();loadStorefrontRoute();refreshCustomerAccount();supabaseClient.auth.onAuthStateChange((event)=>{if(event==="PASSWORD_RECOVERY"){document.getElementById("customerAuthModal").style.display="flex";document.getElementById("customerAuthFields").style.display="none";document.getElementById("customerRecoveryFields").style.display="block";document.getElementById("customerAuthStatus").textContent="";}setTimeout(refreshCustomerAccount,0)});
-</script></body></html>
+</script><div class="modal" id="sellerCheckoutModal" onclick="if(event.target===this)closeSellerCheckout()"><div class="panel"><div class="panelhead"><h2>Complete your order</h2><button class="close" onclick="closeSellerCheckout()">×</button></div><p id="sellerCheckoutProduct" class="sub"></p><div class="formgrid"><input id="sellerCheckoutName" placeholder="Your full name" autocomplete="name"><input id="sellerCheckoutPhone" placeholder="Phone with country code" autocomplete="tel"><textarea id="sellerCheckoutAddress" placeholder="Delivery address, city and country" autocomplete="street-address"></textarea><input id="sellerCheckoutQuantity" type="number" min="1" max="100" step="1" value="1" placeholder="Quantity"></div><p id="sellerCheckoutStatus" class="sub" aria-live="polite"></p><button class="checkout" onclick="submitSellerCheckout()">Place Order</button><button class="filter" style="width:100%;margin-top:8px" onclick="closeSellerCheckout()">Cancel</button></div></div></body></html>
