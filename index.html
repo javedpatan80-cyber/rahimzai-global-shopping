@@ -100,7 +100,7 @@ async function orderSellerProduct(productId,storeId){
  const delivery_address=prompt("Delivery address and city:");if(!delivery_address||!delivery_address.trim())return;
  const quantityText=prompt("Quantity:","1");if(quantityText===null)return;
  const quantity=Number(quantityText);if(!Number.isInteger(quantity)||quantity<1||quantity>100){alert("Enter a quantity from 1 to 100.");return}
- const {data,error}=await supabaseClient.rpc("place_seller_order",{p_product_id:productId,p_quantity:quantity,p_customer_name:customer_name.trim(),p_customer_phone:customer_phone.trim(),p_delivery_address:delivery_address.trim()});
+ const {data,error}=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:productId,p_quantity:quantity,p_customer_name:customer_name.trim(),p_customer_phone:customer_phone.trim(),p_delivery_address:delivery_address.trim()});
  if(error){alert("Could not place order: "+error.message);return}
  alert("Order submitted! Tracking code: "+data.tracking_code+"\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\nKeep this code to track your order.");
 }
