@@ -192,7 +192,8 @@ let editingProductId=null;
 let marketplaceSellerProducts=[];
 async function loadStoreProducts(){
  const grid=document.getElementById("grid");
- if(grid)grid.innerHTML='<p class="sub">Loading marketplace products...</p>';
+ if(!grid)return;
+ grid.innerHTML='<p class="sub">Loading marketplace products...</p>';
  try{
   const {data:items,error}=await supabaseClient.from("seller_products").select("id,name,price,currency,category,description,image_url,stock_quantity,store_id").eq("is_active",true).order("created_at",{ascending:false});
   if(error)throw error;
@@ -204,11 +205,19 @@ async function loadStoreProducts(){
    const store=activeStores.get(p.store_id);
    return {id:p.id,name:p.name,cat:p.category||"Other",price:Number(p.price).toLocaleString()+" "+(p.currency||"USD"),img:p.image_url||"https://placehold.co/700x500?text=Product",description:p.description,stock:p.stock_quantity,isSeller:true,storeName:store?.store_name||"Marketplace Seller",storeSlug:store?.slug||"",storeId:p.store_id};
   });
-  render();
-  if(!marketplaceSellerProducts.length&&grid)grid.innerHTML='<p class="sub">No active marketplace products are available yet.</p>';
+  if(marketplaceSellerProducts.length){
+   grid.innerHTML=marketplaceSellerProducts.map(p=>{
+    const id=String(p.id),stockNote=p.stock!==null&&p.stock!==undefined?'<div class="store-product-note">'+(Number(p.stock)>0?'In stock: '+Number(p.stock):'Out of stock')+'</div>':'';
+    const disabled=p.stock!==null&&p.stock!==undefined&&Number(p.stock)<=0;
+    return '<article class="product"><img src="'+escapeHtml(p.img)+'" alt="'+escapeHtml(p.name)+'"><div class="pbody"><div class="tag">'+escapeHtml(p.cat)+' · Marketplace</div><h3>'+escapeHtml(p.name)+'</h3><div class="store-product-note">Seller: '+escapeHtml(p.storeName)+'</div><div class="price">'+escapeHtml(p.price)+'</div>'+stockNote+'<button class="add" '+(disabled?'disabled':'')+' onclick="askSellerProduct(\''+id+'\')">'+(disabled?'OUT OF STOCK':'BUY NOW')+'</button><div class="product-actions"><button class="filter" onclick="openProductReview(\''+id+'\',\'Product Reviews\')">★ Reviews</button><button class="filter" onclick="toggleWishlist(\''+id+'\',this)">♡ Save</button></div></div></article>';
+   }).join("");
+  }else{
+   render();
+   grid.insertAdjacentHTML("afterbegin",'<p class="sub" style="grid-column:1/-1">No active seller products found yet.</p>');
+  }
  }catch(error){
   console.error("Marketplace product loading failed:",error);
-  if(grid)grid.innerHTML='<p class="sub">Products could not be loaded. Please refresh the page. Details: '+escapeHtml(error.message||String(error))+'</p>';
+  grid.innerHTML='<p class="sub" style="grid-column:1/-1">Products could not be loaded. Details: '+escapeHtml(error.message||String(error))+'</p>';
  }
 }
 async function loadStorefrontRoute(){
