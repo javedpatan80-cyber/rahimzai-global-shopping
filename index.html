@@ -64,7 +64,7 @@ nav a{transition:color .2s}nav a:hover{color:var(--gold-dark)}
 <header class="header"><a class="brand" href="#">RAHIMZAI <span>GLOBAL SHOPPING</span></a><nav><a href="#home">Home</a><a href="#products">Products</a><a href="#about">About</a><a href="#contact">Contact</a><a href="#seller">Open a Store</a></nav><div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap"><button class="filter" id="customerAccountButton" onclick="openCustomerAuth()">Sign In / Register</button><a class="filter" href="#seller">Open a Store</a><a class="filter" href="#seller-dashboard">Seller Login</a><button class="filter" onclick="openAdmin()">Admin</button><button class="cartbtn" onclick="openCart()">Cart (<b id="count">0</b>)</button></div></header>
 <section id="store-page" class="section" style="display:none"><a href="/" class="sub">← Back to Marketplace</a><div id="store-page-content" style="margin-top:22px"><p class="sub">Loading store...</p></div></section>
 <section class="hero" id="home"><div><div class="eyebrow">WELCOME TO RAHIMZAI GLOBAL SHOPPING</div><h1>Discover More.<br>Shop Without Limits.</h1><p>Explore products from independent sellers, discover new stores, and enjoy a simpler way to shop. RAHIMZAI GLOBAL SHOPPING is building a marketplace for customers and sellers around the world.</p><a class="goldbtn" href="#products">EXPLORE PRODUCTS</a></div></section>
-<section class="section" id="customer-account" style="display:none"><div class="center"><div class="eyebrow">YOUR ACCOUNT</div><h2 id="customerAccountTitle">Welcome</h2><p class="sub">Manage your profile and view your purchases.</p></div><div style="max-width:900px;margin:24px auto;background:#fff;border:1px solid #eee;border-radius:14px;padding:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3>My Orders</h3><div><button class="filter" onclick="loadCustomerOrders()">Refresh</button> <button class="filter" onclick="customerSignOut()">Sign Out</button></div></div><div id="customerOrderHistory" class="sub">Loading your orders...</div></div></section>
+<section class="section" id="customer-account" style="display:none"><div class="center"><div class="eyebrow">YOUR ACCOUNT</div><h2 id="customerAccountTitle">Welcome</h2><p class="sub">Manage your profile and view your purchases.</p></div><div style="max-width:900px;margin:24px auto;background:#fff;border:1px solid #eee;border-radius:14px;padding:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3>My Profile</h3><button class="filter" onclick="customerSignOut()">Sign Out</button></div><div class="formgrid" style="max-width:620px"><input id="customerProfileName" placeholder="Full name"><input id="customerProfilePhone" placeholder="Phone with country code"><input id="customerProfileCountry" placeholder="Country"><button class="checkout" onclick="saveCustomerProfile()">Save Profile</button><p id="customerProfileStatus" class="sub" aria-live="polite"></p></div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:28px"><h3>My Orders</h3><button class="filter" onclick="loadCustomerOrders()">Refresh Orders</button></div><div id="customerOrderHistory" class="sub">Loading your orders...</div></div></section>
 <section class="section" id="products"><div class="center"><div class="eyebrow">OUR COLLECTION</div><h2>Explore the Marketplace</h2><p class="sub">Discover products from our growing collection of independent stores.</p></div><div class="tools"><input id="search" placeholder="Search products..." oninput="render()"><div class="filters"><button class="filter active" onclick="setCat('All',this)">All</button><button class="filter" onclick="setCat('Beauty',this)">Beauty</button><button class="filter" onclick="setCat('Fashion',this)">Fashion</button><button class="filter" onclick="setCat('Electronics',this)">Electronics</button><button class="filter" onclick="setCat('Home',this)">Home</button></div></div><div class="grid" id="grid"></div></section>
 <section class="banner"><h2>Have something specific in mind?</h2><p class="sub">Message us and we will help you find it.</p><a class="goldbtn" href="https://wa.me/93789630237" target="_blank">CHAT ON WHATSAPP</a></section>
 <section class="section about" id="about"><img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=80" alt="Shopping"><div><div class="eyebrow">ABOUT US</div><h2>RAHIMZAI GLOBAL SHOPPING</h2><p>We make online shopping easier for customers throughout Afghanistan. Browse products, ask questions, and send your order directly to our team through WhatsApp. Our goal is to provide a simple, helpful and reliable shopping experience.</p><a class="goldbtn" href="https://wa.me/93789630237" target="_blank">CONTACT OUR TEAM</a></div></section>
@@ -124,8 +124,29 @@ async function refreshCustomerAccount(){
  const {data}=await supabaseClient.auth.getUser();const user=data?.user;
  currentCustomer=user&&user.user_metadata?.account_type==="customer"?user:null;
  const button=document.getElementById("customerAccountButton"),section=document.getElementById("customer-account");
- if(currentCustomer){button.textContent="My Account";button.onclick=()=>section.scrollIntoView({behavior:"smooth"});section.style.display="block";document.getElementById("customerAccountTitle").textContent="Welcome, "+(currentCustomer.user_metadata.full_name||currentCustomer.email);await loadCustomerOrders();}
+ if(currentCustomer){button.textContent="My Account";button.onclick=()=>section.scrollIntoView({behavior:"smooth"});section.style.display="block";document.getElementById("customerAccountTitle").textContent="Welcome, "+(currentCustomer.user_metadata.full_name||currentCustomer.email);await loadCustomerProfile();await loadCustomerOrders();}
  else{button.textContent="Sign In / Register";button.onclick=openCustomerAuth;section.style.display="none";}
+}
+async function loadCustomerProfile(){
+ if(!currentCustomer)return;
+ const {data,error}=await supabaseClient.from("customer_profiles").select("full_name,phone,country").eq("user_id",currentCustomer.id).maybeSingle();
+ const profile=data||currentCustomer.user_metadata||{};
+ document.getElementById("customerProfileName").value=profile.full_name||"";
+ document.getElementById("customerProfilePhone").value=profile.phone||"";
+ document.getElementById("customerProfileCountry").value=profile.country||"";
+ if(error)document.getElementById("customerProfileStatus").textContent="Could not load saved profile. You can still try saving your details.";
+}
+async function saveCustomerProfile(){
+ if(!currentCustomer)return;
+ const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim(),status=document.getElementById("customerProfileStatus");
+ if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
+ status.textContent="Saving your profile...";
+ const {error}=await supabaseClient.from("customer_profiles").update({full_name,phone,country,updated_at:new Date().toISOString()}).eq("user_id",currentCustomer.id);
+ if(error){status.textContent="Could not save profile: "+error.message;return;}
+ const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
+ if(authError){status.textContent="Profile saved, but account display details could not be refreshed.";return;}
+ status.textContent="Your profile has been saved.";
+ await refreshCustomerAccount();
 }
 async function loadCustomerOrders(){
  const box=document.getElementById("customerOrderHistory");if(!box)return;
