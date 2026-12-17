@@ -25,7 +25,7 @@ create policy "Seller can update own store order status" on public.seller_orders
 grant select on public.seller_orders to authenticated;
 grant update (status,updated_at) on public.seller_orders to authenticated;
 
-create or replace function public.place_seller_order(p_product_id uuid,p_quantity integer,p_customer_name text,p_customer_phone text,p_delivery_address text)
+create or replace function public.place_seller_order_v2(p_product_id uuid,p_quantity integer,p_customer_name text,p_customer_phone text,p_delivery_address text)
 returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
 declare p public.seller_products%rowtype; code text; new_order public.seller_orders%rowtype;
 begin
@@ -38,8 +38,8 @@ begin
  values(p.store_id,p.seller_id,p.id,p.name,trim(p_customer_name),trim(p_customer_phone),trim(p_delivery_address),p_quantity,p.price,p.currency,p.price*p_quantity,code) returning * into new_order;
  return jsonb_build_object('tracking_code',new_order.tracking_code,'total',new_order.total,'currency',new_order.currency);
 end; $$;
-revoke all on function public.place_seller_order(uuid,integer,text,text,text) from public;
-grant execute on function public.place_seller_order(uuid,integer,text,text,text) to anon,authenticated;
+revoke all on function public.place_seller_order_v2(uuid,integer,text,text,text) from public;
+grant execute on function public.place_seller_order_v2(uuid,integer,text,text,text) to anon,authenticated;
 
 create or replace function public.track_seller_order(p_tracking_code text,p_phone text)
 returns jsonb language sql security definer set search_path=public,pg_temp as $$
