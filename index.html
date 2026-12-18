@@ -221,6 +221,7 @@ let products=[
 {id:3,name:'Smart Accessories',cat:'Electronics',price:'Ask for price',img:'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80'},
 {id:4,name:'Home & Lifestyle',cat:'Home',price:'Ask for price',img:'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=700&q=80'}];
 let editingProductId=null;
+let marketplaceAdminProducts=[];
 let marketplaceSellerProducts=[{id:"e3c4be50-9165-47d9-bbde-53a48b077a9e",name:"IPhone 17 pro max",cat:"Electronics",price:"1,500 USD",img:"https://placehold.co/700x500?text=IPhone+17+Pro+Max",isSeller:true,storeName:"Test store",storeSlug:"test-store-c12623c7",storeId:"969babe6-5b05-4518-b826-850b712e91a3",stock:null}];
 async function loadStoreProducts(){
  const grid=document.getElementById("grid");
