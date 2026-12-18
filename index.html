@@ -253,9 +253,6 @@ async function loadStoreProducts(){
   grid.insertAdjacentHTML("afterbegin",'<p class="sub" style="grid-column:1/-1">Some marketplace products could not be loaded. Please refresh later.</p>');
  }
 }
-marketplace listing.</p>');
- }
-}
 async function loadStorefrontRoute(){
  const slug=new URLSearchParams(window.location.search).get("store");
  if(!slug){await loadStoreProducts();return;}
