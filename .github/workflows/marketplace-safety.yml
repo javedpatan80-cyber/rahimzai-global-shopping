@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [phase1/staging-safety-checks, feature/global-marketplace-foundation]
+    branches: [phase1/staging-safety-checks, feature/global-marketplace-foundation, fix/customer-orders-and-data-api-access]
 
 permissions:
   contents: read
