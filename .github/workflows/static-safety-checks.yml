@@ -1,0 +1,49 @@
+name: Free static safety checks
+
+on:
+  push:
+    branches:
+      - "phase1/staging-safety-checks"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Validate marketplace HTML structure
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          page = Path("index.html")
+          if not page.is_file():
+              raise SystemExit("FAIL: index.html is missing")
+
+          source = page.read_text(encoding="utf-8")
+          class Checker(HTMLParser):
+              def error(self, message):
+                  raise RuntimeError(message)
+
+          Checker().feed(source)
+          required = [
+              'id="products"',
+              'id="seller"',
+              'id="seller-dashboard"',
+              'id="track-order"',
+              'id="customerAuthModal"',
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("FAIL: expected marketplace sections missing: " + ", ".join(missing))
+
+          print("PASS: index.html parses and expected marketplace sections exist.")
+          print("NOTE: this is a static check; it does not connect to Supabase or place orders.")
+          PY
