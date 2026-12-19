@@ -150,11 +150,19 @@ async function customerSetNewPassword(){
 async function customerSignIn(){
  const email=document.getElementById("customerEmailAuth").value.trim().toLowerCase(),password=document.getElementById("customerPasswordAuth").value,status=document.getElementById("customerAuthStatus");
  if(!email||!password){status.textContent="Enter your email and password.";return;}
+ const button=document.querySelector('#customerAuthModal button[onclick="customerSignIn()"]');
+ if(button){button.disabled=true;button.textContent="Signing in...";}
  status.textContent="Signing in...";
- const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
- if(error){status.textContent="Sign-in failed: "+error.message;return;}
- if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
- status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+  if(error){status.textContent="Sign-in failed: "+error.message;return;}
+  if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
+  status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
+ }catch(err){
+  status.textContent="Sign-in failed: "+(err?.message||"Check your internet connection and try again.");
+ }finally{
+  if(button){button.disabled=false;button.textContent="Sign In";}
+ }
 }
 async function refreshCustomerAccount(){
  const {data}=await supabaseClient.auth.getUser();const user=data?.user;
@@ -192,10 +200,16 @@ async function loadCustomerOrders(){
   supabaseClient.from("store_orders").select("id,tracking_code,items,total,status,created_at").eq("customer_id",currentCustomer.id).order("created_at",{ascending:false}).limit(50),
   supabaseClient.from("seller_orders").select("id,tracking_code,product_name,quantity,total,currency,status,created_at").eq("customer_id",currentCustomer.id).order("created_at",{ascending:false}).limit(50)
  ]);
- if(website.error||seller.error){box.textContent="Could not load your orders. Please refresh or contact support.";return;}
+ const failures=[];
+ if(website.error)failures.push("website orders");
+ if(seller.error)failures.push("marketplace orders");
  const rows=[...(website.data||[]).map(o=>({...o,kind:"Website order",detail:Array.isArray(o.items)?o.items.map(x=>x.name+" × "+x.quantity).join(", "):"Products",currency:"AFN"})),...(seller.data||[]).map(o=>({...o,kind:"Marketplace order",detail:o.product_name+" × "+o.quantity}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
- if(!rows.length){box.textContent="You have not placed any orders yet.";return;}
+ if(!rows.length){
+  box.textContent=failures.length?"Could not load "+failures.join(" and ")+". Please refresh or contact support.":"You have not placed any orders yet.";
+  return;
+ }
  box.innerHTML=rows.map(o=>'<div><b>'+escapeHtml(o.kind)+' · '+escapeHtml(o.tracking_code||"")+'</b><p>'+escapeHtml(o.detail||"")+'</p><p>Total: '+Number(o.total).toLocaleString()+' '+escapeHtml(o.currency||"")+' · Status: '+escapeHtml(o.status)+'</p><small>'+new Date(o.created_at).toLocaleString()+'</small></div>').join("");
+ if(failures.length)box.insertAdjacentHTML("afterbegin",'<p class="sub">Some history could not be loaded: '+escapeHtml(failures.join(" and "))+'. Please refresh later.</p>');
 }
 async function loadCustomerWishlist(){
  const box=document.getElementById("customerWishlist");if(!box)return;
