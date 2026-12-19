@@ -12,7 +12,7 @@ def test_health_endpoint_reports_service_status() -> None:
     assert response.json() == {
         "status": "ok",
         "service": "rahimzai-global-shopping-api",
-        "version": "0.2.0",
+        "version": "0.3.0",
     }
 
 
