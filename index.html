@@ -177,7 +177,7 @@ async function saveCustomerProfile(){
  const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim(),status=document.getElementById("customerProfileStatus");
  if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
  status.textContent="Saving your profile...";
- const {error}=await supabaseClient.from("customer_profiles").update({full_name,phone,country,updated_at:new Date().toISOString()}).eq("user_id",currentCustomer.id);
+ const {error}=await supabaseClient.from("customer_profiles").upsert({user_id:currentCustomer.id,full_name,phone,country,updated_at:new Date().toISOString()},{onConflict:"user_id"});
  if(error){status.textContent="Could not save profile: "+error.message;return;}
  const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
  if(authError){status.textContent="Profile saved, but account display details could not be refreshed.";return;}
