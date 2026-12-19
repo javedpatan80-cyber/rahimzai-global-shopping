@@ -3,10 +3,10 @@
   "appName": "RAHIMZAI GLOBAL SHOPPING",
   "webDir": "www",
   "server": {
-    "url": "https://rahimzaiglobal-shopping.vercel.app",
+    "url": "https://rahimzai-global-shopping.vercel.app",
     "cleartext": false,
     "allowNavigation": [
-      "rahimzaiglobal-shopping.vercel.app"
+      "rahimzai-global-shopping.vercel.app"
     ]
   },
   "android": {
