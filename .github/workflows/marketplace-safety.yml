@@ -72,6 +72,36 @@ jobs:
           print("PASS: index.html structure and marketplace discovery controls")
           print(f"Detected {checker.scripts} script element(s)")
           PY
+      - name: Validate atomic inventory reservation migration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("supabase/migrations/20261219000200_atomic_seller_inventory.sql")
+          if not path.is_file():
+              raise SystemExit("FAIL: atomic inventory migration is missing")
+
+          sql = re.sub(r"\\s+", " ", path.read_text(encoding="utf-8").lower())
+          checks = {
+              "nullable stock tracking column": "add column if not exists stock_quantity integer" in sql,
+              "non-negative stock constraint": "stock_quantity is null or stock_quantity >= 0" in sql,
+              "authenticated customer required": "if auth.uid() is null" in sql,
+              "product row locked during checkout": "for update of sp" in sql,
+              "insufficient stock rejected": "p.stock_quantity < p_quantity" in sql,
+              "stock decremented in same transaction": "set stock_quantity = stock_quantity - p_quantity" in sql,
+              "customer owns order": "p.id, auth.uid()" in sql,
+              "order insert follows reservation": sql.index("set stock_quantity = stock_quantity - p_quantity") < sql.index("insert into public.seller_orders"),
+              "anonymous RPC access revoked": "from public, anon, authenticated" in sql,
+              "RPC granted only to signed-in users": "to authenticated" in sql,
+          }
+
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+          PY
       - name: Check inline JavaScript syntax
         run: |
           python3 - <<'PY'
