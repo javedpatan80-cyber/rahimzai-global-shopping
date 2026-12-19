@@ -37,6 +37,8 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const config = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
           const html = fs.readFileSync('www/index.html', 'utf8');
+          const liveUrl = 'https://rahimzai-global-shopping.vercel.app';
+          const liveHost = new URL(liveUrl).host;
 
           const fail = (message) => {
             console.error(`FAIL: ${message}`);
@@ -46,10 +48,10 @@ jobs:
           if (config.appId !== 'com.rahimzai.globalshopping') fail('Unexpected appId');
           if (config.appName !== 'RAHIMZAI GLOBAL SHOPPING') fail('Unexpected appName');
           if (config.webDir !== 'www') fail('webDir must be www');
-          if (config.server?.url !== 'https://rahimzaiglobal-shopping.vercel.app') fail('Remote production URL must remain HTTPS');
+          if (config.server?.url !== liveUrl) fail('Remote production URL must match the live marketplace');
           if (config.server?.cleartext !== false) fail('Cleartext traffic must remain disabled');
           if (config.android?.allowMixedContent !== false) fail('Android mixed content must remain disabled');
-          if (!config.server?.allowNavigation?.includes('rahimzaiglobal-shopping.vercel.app')) fail('Production host must be allowlisted');
+          if (!config.server?.allowNavigation?.includes(liveHost)) fail('Live marketplace host must be allowlisted');
 
           for (const name of ['@capacitor/core', '@capacitor/cli', '@capacitor/android', '@capacitor/ios']) {
             const version = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
