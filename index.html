@@ -150,11 +150,19 @@ async function customerSetNewPassword(){
 async function customerSignIn(){
  const email=document.getElementById("customerEmailAuth").value.trim().toLowerCase(),password=document.getElementById("customerPasswordAuth").value,status=document.getElementById("customerAuthStatus");
  if(!email||!password){status.textContent="Enter your email and password.";return;}
+ const button=document.querySelector('#customerAuthModal button[onclick="customerSignIn()"]');
+ if(button){button.disabled=true;button.textContent="Signing in...";}
  status.textContent="Signing in...";
- const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
- if(error){status.textContent="Sign-in failed: "+error.message;return;}
- if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
- status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+  if(error){status.textContent="Sign-in failed: "+error.message;return;}
+  if(data.user?.user_metadata?.account_type!=="customer"){await supabaseClient.auth.signOut();status.textContent="This is not a customer account. Please use the correct account type.";return;}
+  status.textContent="Signed in successfully.";await refreshCustomerAccount();closeCustomerAuth();
+ }catch(err){
+  status.textContent="Sign-in failed: "+(err?.message||"Check your internet connection and try again.");
+ }finally{
+  if(button){button.disabled=false;button.textContent="Sign In";}
+ }
 }
 async function refreshCustomerAccount(){
  const {data}=await supabaseClient.auth.getUser();const user=data?.user;
@@ -173,16 +181,26 @@ async function loadCustomerProfile(){
  if(error)document.getElementById("customerProfileStatus").textContent="Could not load saved profile. You can still try saving your details.";
 }
 async function saveCustomerProfile(){
- if(!currentCustomer)return;
- const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim(),status=document.getElementById("customerProfileStatus");
- if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
- status.textContent="Saving your profile...";
- const {error}=await supabaseClient.from("customer_profiles").upsert({user_id:currentCustomer.id,full_name,phone,country,updated_at:new Date().toISOString()},{onConflict:"user_id"});
- if(error){status.textContent="Could not save profile: "+error.message;return;}
- const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
- if(authError){status.textContent="Profile saved, but account display details could not be refreshed.";return;}
- status.textContent="Your profile has been saved.";
- await refreshCustomerAccount();
+ if(!currentCustomer||saveCustomerProfile.inProgress)return;
+ saveCustomerProfile.inProgress=true;
+ const status=document.getElementById("customerProfileStatus"),button=status?.parentElement?.querySelector("button");
+ if(button)button.disabled=true;
+ try{
+  const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim();
+  if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
+  status.textContent="Saving your profile...";
+  const {error}=await supabaseClient.from("customer_profiles").upsert({user_id:currentCustomer.id,full_name,phone,country,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+  if(error){status.textContent="Could not save profile: "+error.message;return;}
+  const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
+  if(authError){status.textContent="Your profile was saved, but account display details could not be refreshed. Sign out and back in later.";return;}
+  status.textContent="Your profile has been saved.";
+  try{await refreshCustomerAccount();}catch(refreshError){status.textContent="Your profile was saved, but the account page could not refresh. Reload the page to verify.";}
+ }catch(error){
+  status.textContent="Could not confirm the profile save because of a network or app error. Reload your account and check before retrying.";
+ }finally{
+  saveCustomerProfile.inProgress=false;
+  if(button)button.disabled=false;
+ }
 }
 async function loadCustomerOrders(){
  const box=document.getElementById("customerOrderHistory");if(!box)return;
@@ -192,10 +210,16 @@ async function loadCustomerOrders(){
   supabaseClient.from("store_orders").select("id,tracking_code,items,total,status,created_at").eq("customer_id",currentCustomer.id).order("created_at",{ascending:false}).limit(50),
   supabaseClient.from("seller_orders").select("id,tracking_code,product_name,quantity,total,currency,status,created_at").eq("customer_id",currentCustomer.id).order("created_at",{ascending:false}).limit(50)
  ]);
- if(website.error||seller.error){box.textContent="Could not load your orders. Please refresh or contact support.";return;}
+ const failures=[];
+ if(website.error)failures.push("website orders");
+ if(seller.error)failures.push("marketplace orders");
  const rows=[...(website.data||[]).map(o=>({...o,kind:"Website order",detail:Array.isArray(o.items)?o.items.map(x=>x.name+" × "+x.quantity).join(", "):"Products",currency:"AFN"})),...(seller.data||[]).map(o=>({...o,kind:"Marketplace order",detail:o.product_name+" × "+o.quantity}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
- if(!rows.length){box.textContent="You have not placed any orders yet.";return;}
+ if(!rows.length){
+  box.textContent=failures.length?"Could not load "+failures.join(" and ")+". Please refresh or contact support.":"You have not placed any orders yet.";
+  return;
+ }
  box.innerHTML=rows.map(o=>'<div><b>'+escapeHtml(o.kind)+' · '+escapeHtml(o.tracking_code||"")+'</b><p>'+escapeHtml(o.detail||"")+'</p><p>Total: '+Number(o.total).toLocaleString()+' '+escapeHtml(o.currency||"")+' · Status: '+escapeHtml(o.status)+'</p><small>'+new Date(o.created_at).toLocaleString()+'</small></div>').join("");
+ if(failures.length)box.insertAdjacentHTML("afterbegin",'<p class="sub">Some history could not be loaded: '+escapeHtml(failures.join(" and "))+'. Please refresh later.</p>');
 }
 async function loadCustomerWishlist(){
  const box=document.getElementById("customerWishlist");if(!box)return;
@@ -295,41 +319,105 @@ function askSellerProduct(id){
 async function loadAdminProducts(){const box=document.getElementById("adminProductList");box.textContent="Loading...";const {data,error}=await supabaseClient.from("store_products").select("*").order("created_at",{ascending:false});if(error){box.textContent="Could not load products: "+error.message;return}if(!data.length){box.textContent="No products yet. Add your first product above.";return}box.innerHTML=data.map(p=>'<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:10px 0"><img src="'+(p.image_url||"https://placehold.co/80x80")+'" style="width:58px;height:58px;object-fit:cover;border-radius:4px"><div style="flex:1"><b>'+escapeHtml(p.name)+'</b><div class="sub">'+escapeHtml(p.category)+' · '+Number(p.price).toLocaleString()+' AFN</div></div><button class="filter" onclick="editProduct(\''+p.id+'\')">Edit</button><button class="filter" onclick="deleteProduct(\''+p.id+'\')">Delete</button></div>').join("")}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function clearProductForm(){editingProductId=null;["prodName","prodPrice","prodCategory","prodDesc","prodImage"].forEach(id=>document.getElementById(id).value="")}
-async function saveProduct(){const name=document.getElementById("prodName").value.trim(),price=Number(document.getElementById("prodPrice").value),category=document.getElementById("prodCategory").value.trim()||"Other",description=document.getElementById("prodDesc").value.trim(),file=document.getElementById("prodImage").files[0];if(!name||!Number.isFinite(price)||price<0){alert("Enter product name and a valid price.");return}let image_url="";if(file){if(file.size>5242880){alert("Image must be 5 MB or smaller.");return}if(!["image/jpeg","image/png","image/webp"].includes(file.type)){alert("Use JPG, PNG or WebP image.");return}const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;const up=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});if(up.error){alert("Image upload failed: "+up.error.message);return}image_url=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl}else if(editingProductId){const {data}=await supabaseClient.from("store_products").select("image_url").eq("id",editingProductId).single();image_url=data?.image_url||""}const payload={name,price,category,description,image_url,is_active:true,updated_at:new Date().toISOString()};let result;if(editingProductId)result=await supabaseClient.from("store_products").update(payload).eq("id",editingProductId);else result=await supabaseClient.from("store_products").insert(payload);if(result.error){alert("Could not save product: "+result.error.message);return}clearProductForm();await loadAdminProducts();await loadStoreProducts();alert("Product saved successfully.")}
+async function saveProduct(){
+ if(saveProduct.inProgress)return;
+ saveProduct.inProgress=true;
+ const button=document.querySelector('#adminTools button[onclick="saveProduct()"]');
+ if(button)button.disabled=true;
+ try{
+  const name=document.getElementById("prodName").value.trim(),price=Number(document.getElementById("prodPrice").value),category=document.getElementById("prodCategory").value.trim()||"Other",description=document.getElementById("prodDesc").value.trim(),file=document.getElementById("prodImage").files[0];
+  if(!name||!Number.isFinite(price)||price<0){alert("Enter product name and a valid price.");return}
+  if(file&&file.size>5242880){alert("Image must be 5 MB or smaller.");return}
+  if(file&&!["image/jpeg","image/png","image/webp"].includes(file.type)){alert("Use JPG, PNG or WebP image.");return}
+  let image_url="";
+  if(file){
+   const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+   const up=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
+   if(up.error){alert("Image upload failed: "+up.error.message);return}
+   image_url=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
+  }else if(editingProductId){
+   const {data,error}=await supabaseClient.from("store_products").select("image_url").eq("id",editingProductId).single();
+   if(error){alert("Could not load the existing product image: "+error.message);return}
+   image_url=data?.image_url||"";
+  }
+  const payload={name,price,category,description,image_url,is_active:true,updated_at:new Date().toISOString()};
+  let result;
+  if(editingProductId)result=await supabaseClient.from("store_products").update(payload).eq("id",editingProductId).select("id").maybeSingle();
+  else result=await supabaseClient.from("store_products").insert(payload).select("id").single();
+  if(result.error){alert("Could not save product: "+result.error.message);return}
+  if(!result.data?.id){alert("The server did not confirm the product save. Refresh the product list before retrying.");return}
+  clearProductForm();
+  alert("Product saved successfully.");
+  try{await loadAdminProducts();await loadStoreProducts();}catch(refreshError){alert("Product save completed, but refreshing the lists failed. Reload the page to verify.");}
+ }catch(error){alert("Could not save product because of a network or app error. Refresh the product list before retrying in case the save completed.");}
+ finally{saveProduct.inProgress=false;if(button)button.disabled=false;}
+}
 async function editProduct(id){const {data,error}=await supabaseClient.from("store_products").select("*").eq("id",id).single();if(error){alert(error.message);return}editingProductId=id;document.getElementById("prodName").value=data.name;document.getElementById("prodPrice").value=data.price;document.getElementById("prodCategory").value=data.category;document.getElementById("prodDesc").value=data.description||"";document.getElementById("prodImage").value="";document.getElementById("prodName").scrollIntoView({behavior:"smooth",block:"center"})}
 async function deleteProduct(id){if(!confirm("Delete this product?"))return;const {error}=await supabaseClient.from("store_products").delete().eq("id",id);if(error){alert("Delete failed: "+error.message);return}await loadAdminProducts();await loadStoreProducts()}
-async function registerSeller(){const owner=document.getElementById("sellerOwner").value.trim(),store=document.getElementById("sellerStore").value.trim(),email=document.getElementById("sellerEmail").value.trim().toLowerCase(),phone=document.getElementById("sellerPhone").value.trim(),country=document.getElementById("sellerCountry").value.trim(),description=document.getElementById("sellerDescription").value.trim(),password=document.getElementById("sellerPassword").value,status=document.getElementById("sellerStatus");if(!owner||!store||!email||!phone||!country||password.length<8){status.textContent="Please complete all required fields. Password must be at least 8 characters.";return}status.textContent="Submitting your application...";const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{account_type:"seller",owner_name:owner,store_name:store,country,phone,store_description:description},emailRedirectTo:window.location.origin}});if(error){status.textContent="Could not submit application: "+error.message;return}status.textContent="Application submitted successfully. Your store is PENDING approval. Please check your email to confirm your account if requested. We will activate your store only after admin approval.";["sellerOwner","sellerStore","sellerEmail","sellerPhone","sellerCountry","sellerDescription","sellerPassword"].forEach(id=>document.getElementById(id).value="");}
+async function registerSeller(){
+ const owner=document.getElementById("sellerOwner").value.trim(),store=document.getElementById("sellerStore").value.trim(),email=document.getElementById("sellerEmail").value.trim().toLowerCase(),phone=document.getElementById("sellerPhone").value.trim(),country=document.getElementById("sellerCountry").value.trim(),description=document.getElementById("sellerDescription").value.trim(),password=document.getElementById("sellerPassword").value,status=document.getElementById("sellerStatus");
+ const button=document.querySelector('#seller button[onclick="registerSeller()"]');
+ if(!owner||!store||!email||!phone||!country||password.length<8){status.textContent="Please complete all required fields. Password must be at least 8 characters.";return}
+ if(button){button.disabled=true;button.textContent="Submitting...";}
+ status.textContent="Submitting your application...";
+ try{
+  const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{account_type:"seller",owner_name:owner,store_name:store,country,phone,store_description:description},emailRedirectTo:window.location.origin}});
+  if(error){status.textContent="Could not submit application: "+error.message;return}
+  status.textContent="Application submitted successfully. Your store is PENDING approval. Please check your email to confirm your account if requested. We will activate your store only after admin approval.";
+  ["sellerOwner","sellerStore","sellerEmail","sellerPhone","sellerCountry","sellerDescription","sellerPassword"].forEach(id=>document.getElementById(id).value="");
+ }catch(err){
+  status.textContent="Could not submit application: "+(err?.message||"Check your internet connection and try again.");
+ }finally{
+  if(button){button.disabled=false;button.textContent="Submit Seller Application";}
+ }
+}
 let currentSellerStore=null;
 async function sellerLogin(){
  const email=document.getElementById("sellerLoginEmail").value.trim().toLowerCase(),password=document.getElementById("sellerLoginPassword").value,status=document.getElementById("sellerLoginStatus");
+ const button=document.querySelector('#seller button[onclick="sellerLogin()"]');
  if(!email||!password){status.textContent="Enter your seller email and password.";return}
+ if(button){button.disabled=true;button.textContent="Signing in...";}
  status.textContent="Signing in...";
- const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
- if(error){status.textContent="Sign-in failed: "+error.message;return}
- const {data:app,error:appError}=await supabaseClient.from("seller_applications").select("status,store_name,country").eq("id",data.user.id).maybeSingle();
- if(appError){status.textContent="Could not check seller approval: "+appError.message;return}
- if(!app||app.status!=="approved"){await supabaseClient.auth.signOut();status.textContent=app?.status==="rejected"?"Your application was not approved. Please contact the administrator.":"Your seller application is still pending approval.";return}
- const {data:store,error:storeError}=await supabaseClient.from("seller_stores").select("*").eq("seller_id",data.user.id).eq("is_active",true).maybeSingle();
- if(storeError||!store){status.textContent="Your application is approved, but store setup is not ready. Please contact the administrator.";return}
- currentSellerStore=store;status.textContent="Seller signed in successfully.";
- document.getElementById("sellerTools").style.display="block";document.getElementById("sellerWelcome").textContent=store.store_name;document.getElementById("sellerStoreInfo").textContent="Country: "+store.country+" · Store ID: "+store.slug;
- document.getElementById("sellerStoreName").value=store.store_name||"";
- document.getElementById("sellerStoreDescription").value=store.description||"";
- await sellerLoadProducts();await sellerLoadOrders();document.getElementById("sellerTools").scrollIntoView({behavior:"smooth",block:"start"});
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+  if(error){status.textContent="Sign-in failed: "+error.message;return}
+  if(!data?.user){status.textContent="Sign-in did not return an account. Please try again.";return}
+  const {data:app,error:appError}=await supabaseClient.from("seller_applications").select("status,store_name,country").eq("id",data.user.id).maybeSingle();
+  if(appError){await supabaseClient.auth.signOut();status.textContent="Could not check seller approval: "+appError.message;return}
+  if(!app||app.status!=="approved"){await supabaseClient.auth.signOut();status.textContent=app?.status==="rejected"?"Your application was not approved. Please contact the administrator.":"Your seller application is still pending approval.";return}
+  const {data:store,error:storeError}=await supabaseClient.from("seller_stores").select("*").eq("seller_id",data.user.id).eq("is_active",true).maybeSingle();
+  if(storeError||!store){await supabaseClient.auth.signOut();status.textContent="Your application is approved, but store setup is not ready. Please contact the administrator.";return}
+  currentSellerStore=store;status.textContent="Seller signed in successfully.";
+  document.getElementById("sellerTools").style.display="block";document.getElementById("sellerWelcome").textContent=store.store_name;document.getElementById("sellerStoreInfo").textContent="Country: "+store.country+" · Store ID: "+store.slug;
+  document.getElementById("sellerStoreName").value=store.store_name||"";
+  document.getElementById("sellerStoreDescription").value=store.description||"";
+  await sellerLoadProducts();await sellerLoadOrders();document.getElementById("sellerTools").scrollIntoView({behavior:"smooth",block:"start"});
+ }catch(err){
+  status.textContent="Seller sign-in could not be completed: "+(err?.message||"Check your internet connection and try again.");
+ }finally{
+  if(button){button.disabled=false;button.textContent="Seller Sign In";}
+ }
 }
 async function sellerSaveStoreProfile(){
- if(!currentSellerStore)return;
- const store_name=document.getElementById("sellerStoreName").value.trim(),description=document.getElementById("sellerStoreDescription").value.trim(),status=document.getElementById("sellerStoreProfileStatus");
- if(store_name.length<2||store_name.length>120){status.textContent="Store name must be between 2 and 120 characters.";return}
- if(description.length>1000){status.textContent="Description must be 1000 characters or fewer.";return}
- status.textContent="Saving store profile...";
- const {data,error}=await supabaseClient.rpc("seller_update_store_profile",{p_store_name:store_name,p_description:description});
- if(error){status.textContent="Could not save store profile: "+error.message;return}
- currentSellerStore.store_name=data.store_name;currentSellerStore.description=data.description;
- document.getElementById("sellerWelcome").textContent=data.store_name;
- status.textContent="Store profile saved successfully.";
- await loadStoreProducts();
- if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
+ if(!currentSellerStore||sellerSaveStoreProfile.inProgress)return;
+ sellerSaveStoreProfile.inProgress=true;
+ const status=document.getElementById("sellerStoreProfileStatus"),button=status?.parentElement?.querySelector("button");
+ if(button)button.disabled=true;
+ try{
+  const store_name=document.getElementById("sellerStoreName").value.trim(),description=document.getElementById("sellerStoreDescription").value.trim();
+  if(store_name.length<2||store_name.length>120){status.textContent="Store name must be between 2 and 120 characters.";return}
+  if(description.length>1000){status.textContent="Description must be 1000 characters or fewer.";return}
+  status.textContent="Saving store profile...";
+  const {data,error}=await supabaseClient.rpc("seller_update_store_profile",{p_store_name:store_name,p_description:description});
+  if(error){status.textContent="Could not save store profile: "+error.message;return}
+  if(!data){status.textContent="The server did not confirm the saved store profile. Refresh and check before retrying.";return}
+  currentSellerStore.store_name=data.store_name;currentSellerStore.description=data.description;
+  document.getElementById("sellerWelcome").textContent=data.store_name;
+  status.textContent="Store profile saved successfully.";
+  try{await loadStoreProducts();}catch(refreshError){status.textContent+=" Product list refresh failed; use Refresh to check."}
+  if(new URLSearchParams(window.location.search).get("store"))try{await loadStorefrontRoute();}catch(refreshError){status.textContent+=" Storefront refresh failed; reload the page to check."}
+ }catch(error){status.textContent="Could not save store profile because of a network or app error: "+(error?.message||"Please try again after refreshing.");}
+ finally{sellerSaveStoreProfile.inProgress=false;if(button)button.disabled=false;}
 }
 async function sellerLoadProducts(){
  const box=document.getElementById("sellerProductList");box.textContent="Loading your products...";
@@ -363,17 +451,40 @@ async function orderSellerProduct(productId,storeId){
  document.getElementById("sellerCheckoutModal").style.display="flex";
 }
 async function submitSellerCheckout(){
- const p=currentSellerCheckoutProduct;if(!p)return;
+ if(!currentSellerCheckoutProduct)return;
+ if(submitSellerCheckout.inProgress)return;
+ submitSellerCheckout.inProgress=true;
+ const button=document.querySelector('#sellerCheckoutModal button[onclick="submitSellerCheckout()"]');
+ const p=currentSellerCheckoutProduct;
  const customer_name=document.getElementById("sellerCheckoutName").value.trim(),customer_phone=document.getElementById("sellerCheckoutPhone").value.trim(),delivery_address=document.getElementById("sellerCheckoutAddress").value.trim(),quantity=Number(document.getElementById("sellerCheckoutQuantity").value),status=document.getElementById("sellerCheckoutStatus");
- if(customer_name.length<2||customer_phone.length<5||delivery_address.length<4){status.textContent="Please enter your name, phone number and full delivery address.";return;}
- if(!Number.isInteger(quantity)||quantity<1||quantity>100){status.textContent="Enter a quantity from 1 to 100.";return;}
- if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&quantity>Number(p.stock_quantity)){status.textContent="Only "+p.stock_quantity+" item(s) are currently available.";return;}
+ if(customer_name.length<2||customer_phone.length<5||delivery_address.length<4){status.textContent="Please enter your name, phone number and full delivery address.";submitSellerCheckout.inProgress=false;return;}
+ if(!Number.isInteger(quantity)||quantity<1||quantity>100){status.textContent="Enter a quantity from 1 to 100.";submitSellerCheckout.inProgress=false;return;}
+ if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&quantity>Number(p.stock_quantity)){status.textContent="Only "+p.stock_quantity+" item(s) are currently available.";submitSellerCheckout.inProgress=false;return;}
+ if(button){button.disabled=true;button.textContent="Submitting...";}
  status.textContent="Submitting your order securely...";
- const {data,error}=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
- if(error){status.textContent=error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+error.message;await loadStoreProducts();return;}
+ let data;
+ try{
+  const result=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
+  if(result.error){
+   status.textContent=result.error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+result.error.message;
+   return;
+  }
+  data=result.data;
+ }catch(err){
+  status.textContent="We couldn't confirm whether the order was received. Check My Orders before trying again to avoid a duplicate order.";
+  return;
+ }finally{
+  submitSellerCheckout.inProgress=false;
+  if(button){button.disabled=false;button.textContent="Place Order";}
+ }
+ if(!data||!data.tracking_code){
+  status.textContent="The server response was incomplete. Check My Orders before submitting again.";
+  return;
+ }
  closeSellerCheckout();
  alert("Order submitted! Tracking code: "+data.tracking_code+"\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\nKeep this code to track your order.");
- await loadCustomerOrders();await loadStoreProducts();
+ const refreshes=await Promise.allSettled([loadCustomerOrders(),loadStoreProducts()]);
+ if(refreshes.some(x=>x.status==="rejected"))console.warn("Order submitted, but some page data could not refresh.");
  if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
 }
 async function sellerLoadOrders(){
@@ -396,12 +507,23 @@ async function sellerLoadOrders(){
  box.innerHTML=rows.map(o=>'<div class="seller-order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Order '+escapeHtml(o.tracking_code)+'</b><span class="tag">'+escapeHtml(o.status)+'</span></div><p>'+escapeHtml(o.product_name)+' × '+Number(o.quantity)+'<br>Customer: '+escapeHtml(o.customer_name)+'<br>Phone: '+escapeHtml(o.customer_phone)+'<br>Address: '+escapeHtml(o.delivery_address)+'</p><b>'+Number(o.total).toLocaleString()+' '+escapeHtml(o.currency)+'</b><select id="seller-order-status-'+o.id+'" style="padding:11px;width:100%;margin:10px 0;border:1px solid #ddd;border-radius:8px"><option value="pending" '+(o.status==="pending"?"selected":"")+' >Pending</option><option value="confirmed" '+(o.status==="confirmed"?"selected":"")+' >Confirmed</option><option value="shipped" '+(o.status==="shipped"?"selected":"")+' >Shipped</option><option value="delivered" '+(o.status==="delivered"?"selected":"")+' >Delivered</option><option value="cancelled" '+(o.status==="cancelled"?"selected":"")+' >Cancelled</option></select><button class="filter" onclick="sellerUpdateOrderStatus(\''+o.id+'\')">Save status</button></div>').join("");
 }
 async function sellerUpdateOrderStatus(id){
- const status=document.getElementById("seller-order-status-"+id).value;
- const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
- if(error){alert("Could not update order: "+error.message);return}
- alert("Order status updated successfully.");
- await sellerLoadOrders();
- await loadStoreProducts();
+ const field=document.getElementById("seller-order-status-"+id);if(!field)return;
+ if(sellerUpdateOrderStatus.busy)return;
+ sellerUpdateOrderStatus.busy=true;
+ const status=field.value,button=field.parentElement?.querySelector("button");
+ if(button){button.disabled=true;button.textContent="Saving...";}
+ try{
+  const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
+  if(error){alert("Could not update order: "+error.message);return;}
+  alert("Order status updated successfully.");
+  await sellerLoadOrders();
+  await loadStoreProducts();
+ }catch(err){
+  alert("Could not confirm the order status update. Refresh your orders before trying again.");
+ }finally{
+  sellerUpdateOrderStatus.busy=false;
+  if(button){button.disabled=false;button.textContent="Save status";}
+ }
 }
 
 let sellerEditingProductId=null;
@@ -432,29 +554,39 @@ async function sellerEditProduct(id){
  document.getElementById("sellerProductName").scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function sellerSaveProduct(){
- if(!currentSellerStore)return;
- const name=document.getElementById("sellerProductName").value.trim(),price=Number(document.getElementById("sellerProductPrice").value),stockText=document.getElementById("sellerProductStock").value.trim(),stock_quantity=stockText===""?null:Number(stockText),currency=document.getElementById("sellerProductCurrency").value,category=document.getElementById("sellerProductCategory").value.trim()||"Other",image_url=document.getElementById("sellerProductImage").value.trim(),file=document.getElementById("sellerProductImageFile").files[0],description=document.getElementById("sellerProductDescription").value.trim(),box=document.getElementById("sellerProductStatus");
- if(name.length<2||!Number.isFinite(price)||price<=0){box.textContent="Enter a product name and a price greater than zero.";return}
- if(stock_quantity!==null&&(!Number.isInteger(stock_quantity)||stock_quantity<0)){box.textContent="Stock quantity must be a whole number of zero or more.";return}
- if(image_url){try{const u=new URL(image_url);if(!["http:","https:"].includes(u.protocol))throw new Error()}catch{box.textContent="Enter a valid product image URL beginning with https://";return}}
- box.textContent=sellerEditingProductId?"Updating product...":"Saving product...";
- const user=(await supabaseClient.auth.getUser()).data.user;if(!user){box.textContent="Please sign in again.";return}
- let finalImageUrl=image_url;
- if(file){
-  if(file.size>5242880){box.textContent="Product image must be 5 MB or smaller.";return}
-  if(!["image/jpeg","image/png","image/webp"].includes(file.type)){box.textContent="Use a JPG, PNG or WebP product image.";return}
-  const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
-  const path="seller/"+user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
-  const upload=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
-  if(upload.error){box.textContent="Image upload failed: "+upload.error.message;return}
-  finalImageUrl=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
- }
- const payload={name,price,currency,category,image_url:finalImageUrl,description,stock_quantity,updated_at:new Date().toISOString()};
- let result;
- if(sellerEditingProductId)result=await supabaseClient.from("seller_products").update(payload).eq("id",sellerEditingProductId).eq("store_id",currentSellerStore.id).eq("seller_id",user.id);
- else result=await supabaseClient.from("seller_products").insert({...payload,store_id:currentSellerStore.id,seller_id:user.id,is_active:true});
- if(result.error){box.textContent="Could not save product: "+result.error.message;return}
- sellerCancelProductEdit();box.textContent="Product saved successfully.";await sellerLoadProducts();await loadStoreProducts();
+ if(!currentSellerStore||sellerSaveProduct.inProgress)return;
+ sellerSaveProduct.inProgress=true;
+ const box=document.getElementById("sellerProductStatus"),button=document.getElementById("sellerProductSaveButton");
+ if(button)button.disabled=true;
+ try{
+  const name=document.getElementById("sellerProductName").value.trim(),price=Number(document.getElementById("sellerProductPrice").value),stockText=document.getElementById("sellerProductStock").value.trim(),stock_quantity=stockText===""?null:Number(stockText),currency=document.getElementById("sellerProductCurrency").value,category=document.getElementById("sellerProductCategory").value.trim()||"Other",image_url=document.getElementById("sellerProductImage").value.trim(),file=document.getElementById("sellerProductImageFile").files[0],description=document.getElementById("sellerProductDescription").value.trim();
+  if(name.length<2||!Number.isFinite(price)||price<=0){box.textContent="Enter a product name and a price greater than zero.";return}
+  if(stock_quantity!==null&&(!Number.isInteger(stock_quantity)||stock_quantity<0)){box.textContent="Stock quantity must be a whole number of zero or more.";return}
+  if(image_url){try{const u=new URL(image_url);if(!["http:","https:"].includes(u.protocol))throw new Error()}catch{box.textContent="Enter a valid product image URL beginning with https://";return}}
+  if(file&&file.size>5242880){box.textContent="Product image must be 5 MB or smaller.";return}
+  if(file&& !["image/jpeg","image/png","image/webp"].includes(file.type)){box.textContent="Use a JPG, PNG or WebP product image.";return}
+  box.textContent=sellerEditingProductId?"Updating product...":"Saving product...";
+  const {data:authData,error:authError}=await supabaseClient.auth.getUser(),user=authData?.user;
+  if(authError||!user){box.textContent="Please sign in again before saving.";return}
+  let finalImageUrl=image_url;
+  if(file){
+   const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+   const path="seller/"+user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+   const upload=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
+   if(upload.error){box.textContent="Image upload failed: "+upload.error.message;return}
+   finalImageUrl=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
+  }
+  const payload={name,price,currency,category,image_url:finalImageUrl,description,stock_quantity,updated_at:new Date().toISOString()};
+  let result;
+  if(sellerEditingProductId)result=await supabaseClient.from("seller_products").update(payload).eq("id",sellerEditingProductId).eq("store_id",currentSellerStore.id).eq("seller_id",user.id).select("id").maybeSingle();
+  else result=await supabaseClient.from("seller_products").insert({...payload,store_id:currentSellerStore.id,seller_id:user.id,is_active:true}).select("id").single();
+  if(result.error){box.textContent="Could not save product: "+result.error.message;return}
+  if(!result.data?.id){box.textContent="The product save was not confirmed. Refresh your product list before retrying.";return}
+  sellerCancelProductEdit();box.textContent="Product saved successfully.";
+  try{await sellerLoadProducts();}catch(refreshError){box.textContent="Product save completed, but refreshing your product list failed. Use Refresh or reload to verify."}
+  try{await loadStoreProducts();}catch(refreshError){box.textContent+=" Storefront refresh failed; reload the page to check."}
+ }catch(error){box.textContent="Could not save product because of a network or app error. Refresh your products before retrying in case the save completed.";}
+ finally{sellerSaveProduct.inProgress=false;if(button)button.disabled=false;}
 }
 async function sellerToggleProduct(id,active){
  const user=(await supabaseClient.auth.getUser()).data.user;if(!user)return;
@@ -469,7 +601,24 @@ async function sellerDeleteProduct(id){
 }
 async function sellerSignOut(){await supabaseClient.auth.signOut();currentSellerStore=null;document.getElementById("sellerTools").style.display="none";document.getElementById("sellerLoginStatus").textContent="Seller signed out."}
 async function loadAdminSellerApplications(){const box=document.getElementById("adminSellerList");if(!box)return;box.textContent="Loading seller applications...";const {data,error}=await supabaseClient.from("seller_applications").select("*").order("created_at",{ascending:false}).limit(100);if(error){box.textContent="Could not load seller applications: "+error.message;return}if(!data.length){box.textContent="No seller applications yet.";return}box.innerHTML=data.map(s=>'<div style="border:1px solid #eee;padding:12px;margin:10px 0;border-radius:4px"><b>'+escapeHtml(s.store_name)+'</b><div class="sub">'+escapeHtml(s.owner_name)+' · '+escapeHtml(s.country)+'</div><div class="sub">'+escapeHtml(s.phone)+'</div><div class="sub">'+escapeHtml(s.id)+'</div><p>'+escapeHtml(s.description||"No description")+'</p><label class="sub">Application status</label><select id="seller-status-'+s.id+'" style="padding:9px;width:100%;margin:5px 0"><option value="pending" '+(s.status==="pending"?"selected":"")+'>Pending</option><option value="approved" '+(s.status==="approved"?"selected":"")+'>Approved</option><option value="rejected" '+(s.status==="rejected"?"selected":"")+'>Rejected</option></select><button class="filter" onclick="updateSellerApplication(\''+s.id+'\')">Save decision</button></div>').join("")}
-async function updateSellerApplication(id){const status=document.getElementById("seller-status-"+id).value;const {error}=await supabaseClient.from("seller_applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(error){alert("Could not update seller application: "+error.message);return}alert("Seller application status updated.");await loadAdminSellerApplications();}
+async function updateSellerApplication(id){
+ const field=document.getElementById("seller-status-"+id);if(!field)return;
+ if(updateSellerApplication.busy)return;
+ updateSellerApplication.busy=true;
+ const status=field.value,button=field.parentElement?.querySelector("button");
+ if(button){button.disabled=true;button.textContent="Saving...";}
+ try{
+  const {error}=await supabaseClient.from("seller_applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+  if(error){alert("Could not update seller application: "+error.message);return;}
+  alert("Seller application status updated.");
+  await loadAdminSellerApplications();
+ }catch(err){
+  alert("Could not confirm the application update. Refresh the seller applications list before trying again.");
+ }finally{
+  updateSellerApplication.busy=false;
+  if(button){button.disabled=false;button.textContent="Save decision";}
+ }
+}
 async function loadAdminOrders(){
  const box=document.getElementById("adminOrderList");if(!box)return;
  box.textContent="Loading all customer orders...";
