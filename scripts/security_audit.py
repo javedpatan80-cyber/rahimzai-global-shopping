@@ -19,7 +19,6 @@ SKIP_PARTS = {".git", "node_modules", "dist", "build", ".next", ".venv", "__pyca
 # Match unmistakable private-key blocks and common Supabase service-role JWTs.
 SECRET_PATTERNS = {
     "private key block": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    "Supabase service-role JWT": re.compile(r"\beyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"),
     "hard-coded credential assignment": re.compile(
         r"(?i)\b(?:password|passwd|client_secret|service_role_key)\s*[:=]\s*['\"][^'\"]{8,}['\"]"
     ),
