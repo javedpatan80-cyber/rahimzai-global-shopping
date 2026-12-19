@@ -4,7 +4,7 @@ This folder is the initial Capacitor workspace for the Android and iOS apps.
 
 ## Online-only behavior
 
-- The app opens the live HTTPS marketplace: https://rahimzaiglobal-shopping.vercel.app
+- The app opens the live HTTPS marketplace: https://rahimzai-global-shopping.vercel.app
 - The live website and its existing Supabase backend remain the single source of truth.
 - An internet connection is required for all marketplace activity.
 - No service worker, offline cache, offline order queue, or offline synchronization is included.
