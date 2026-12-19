@@ -472,7 +472,7 @@ async function submitSellerCheckout(){
   return;
  }
  closeSellerCheckout();
- alert("Order submitted! Tracking code: "+data.tracking_code+"\\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\\nKeep this code to track your order.");
+ alert("Order submitted! Tracking code: "+data.tracking_code+"\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\nKeep this code to track your order.");
  const refreshes=await Promise.allSettled([loadCustomerOrders(),loadStoreProducts()]);
  if(refreshes.some(x=>x.status==="rejected"))console.warn("Order submitted, but some page data could not refresh.");
  if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
