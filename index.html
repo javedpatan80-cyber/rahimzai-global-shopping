@@ -181,16 +181,26 @@ async function loadCustomerProfile(){
  if(error)document.getElementById("customerProfileStatus").textContent="Could not load saved profile. You can still try saving your details.";
 }
 async function saveCustomerProfile(){
- if(!currentCustomer)return;
- const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim(),status=document.getElementById("customerProfileStatus");
- if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
- status.textContent="Saving your profile...";
- const {error}=await supabaseClient.from("customer_profiles").upsert({user_id:currentCustomer.id,full_name,phone,country,updated_at:new Date().toISOString()},{onConflict:"user_id"});
- if(error){status.textContent="Could not save profile: "+error.message;return;}
- const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
- if(authError){status.textContent="Profile saved, but account display details could not be refreshed.";return;}
- status.textContent="Your profile has been saved.";
- await refreshCustomerAccount();
+ if(!currentCustomer||saveCustomerProfile.inProgress)return;
+ saveCustomerProfile.inProgress=true;
+ const status=document.getElementById("customerProfileStatus"),button=status?.parentElement?.querySelector("button");
+ if(button)button.disabled=true;
+ try{
+  const full_name=document.getElementById("customerProfileName").value.trim(),phone=document.getElementById("customerProfilePhone").value.trim(),country=document.getElementById("customerProfileCountry").value.trim();
+  if(full_name.length<2||phone.length<5||!country){status.textContent="Enter your full name, phone number and country.";return;}
+  status.textContent="Saving your profile...";
+  const {error}=await supabaseClient.from("customer_profiles").upsert({user_id:currentCustomer.id,full_name,phone,country,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+  if(error){status.textContent="Could not save profile: "+error.message;return;}
+  const {error:authError}=await supabaseClient.auth.updateUser({data:{full_name,phone,country}});
+  if(authError){status.textContent="Your profile was saved, but account display details could not be refreshed. Sign out and back in later.";return;}
+  status.textContent="Your profile has been saved.";
+  try{await refreshCustomerAccount();}catch(refreshError){status.textContent="Your profile was saved, but the account page could not refresh. Reload the page to verify.";}
+ }catch(error){
+  status.textContent="Could not confirm the profile save because of a network or app error. Reload your account and check before retrying.";
+ }finally{
+  saveCustomerProfile.inProgress=false;
+  if(button)button.disabled=false;
+ }
 }
 async function loadCustomerOrders(){
  const box=document.getElementById("customerOrderHistory");if(!box)return;
