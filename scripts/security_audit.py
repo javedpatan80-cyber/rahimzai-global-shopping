@@ -57,7 +57,7 @@ def main() -> int:
             if pattern.search(content):
                 failures.append(f"{label} detected in {path.relative_to(ROOT)}")
         # Public anon JWTs are expected in browser clients; only flag service_role.
-        for token in re.findall(r"\\beyJ[A-Za-z0-9_-]{20,}\\.eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}\\b", content):
+        for token in re.findall(r"\beyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b", content):
             try:
                 payload = token.split(".")[1]
                 payload += "=" * (-len(payload) % 4)
