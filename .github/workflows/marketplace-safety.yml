@@ -1,0 +1,65 @@
+name: Marketplace safety checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [phase1/staging-safety-checks]
+
+permissions:
+  contents: read
+
+jobs:
+  html-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate marketplace HTML structure
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          source = Path("index.html")
+          if not source.is_file():
+              raise SystemExit("FAIL: index.html is missing")
+
+          html = source.read_text(encoding="utf-8")
+          class Checker(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.html = 0
+                  self.head = 0
+                  self.body = 0
+                  self.scripts = 0
+              def handle_starttag(self, tag, attrs):
+                  if tag == "html": self.html += 1
+                  elif tag == "head": self.head += 1
+                  elif tag == "body": self.body += 1
+                  elif tag == "script": self.scripts += 1
+
+          checker = Checker()
+          checker.feed(html)
+          checker.close()
+
+          failures = []
+          if "<!doctype html>" not in html.lower():
+              failures.append("HTML5 doctype is missing")
+          if checker.html != 1:
+              failures.append(f"Expected one html root, found {checker.html}")
+          if checker.head != 1:
+              failures.append(f"Expected one head element, found {checker.head}")
+          if checker.body != 1:
+              failures.append(f"Expected one body element, found {checker.body}")
+          if checker.scripts == 0:
+              failures.append("No script element found")
+
+          if failures:
+              for failure in failures:
+                  print("FAIL:", failure)
+              raise SystemExit(1)
+
+          print("PASS: index.html exists and basic HTML structure is valid")
+          print(f"Detected {checker.scripts} script element(s)")
+          PY
