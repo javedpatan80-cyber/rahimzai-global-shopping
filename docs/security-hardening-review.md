@@ -28,6 +28,10 @@ Several policies and RPCs identify the administrator by comparing the JWT email 
 ### High priority — public order tracking
 `track_seller_order` is executable by anonymous users and matches a tracking code plus phone number. Add server-side rate limiting, generic failure responses, abuse monitoring, and avoid returning personal data. Review tracking-code entropy and consider authenticated order tracking as the default. Never expose a customer's full address or phone in public tracking responses.
 
+### Implemented on the development branch
+- Restricted `seller_products` table grants so anonymous visitors can read products, while INSERT/UPDATE/DELETE privileges are granted only to authenticated users. Row-level security policies remain the authorization boundary for which authenticated users can modify rows.
+- Expanded `scripts/security_audit.py` to check the seller-products RLS/grant baseline and the signed-in, row-locked order RPC migration. The audit reports remaining hard-coded administrator email and public tracking RPC concerns as warnings rather than pretending they are fixed.
+
 ### Medium priority — security audit coverage
 The current Python audit is a lightweight static guardrail, not a penetration test. Extend it to inspect SQL grants/RLS presence, unsafe SECURITY DEFINER functions, secret exposure, transport configuration, and workflow permissions. Add tests that verify expected role behavior against a disposable test database.
 
