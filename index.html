@@ -458,12 +458,23 @@ async function sellerLoadOrders(){
  box.innerHTML=rows.map(o=>'<div class="seller-order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Order '+escapeHtml(o.tracking_code)+'</b><span class="tag">'+escapeHtml(o.status)+'</span></div><p>'+escapeHtml(o.product_name)+' × '+Number(o.quantity)+'<br>Customer: '+escapeHtml(o.customer_name)+'<br>Phone: '+escapeHtml(o.customer_phone)+'<br>Address: '+escapeHtml(o.delivery_address)+'</p><b>'+Number(o.total).toLocaleString()+' '+escapeHtml(o.currency)+'</b><select id="seller-order-status-'+o.id+'" style="padding:11px;width:100%;margin:10px 0;border:1px solid #ddd;border-radius:8px"><option value="pending" '+(o.status==="pending"?"selected":"")+' >Pending</option><option value="confirmed" '+(o.status==="confirmed"?"selected":"")+' >Confirmed</option><option value="shipped" '+(o.status==="shipped"?"selected":"")+' >Shipped</option><option value="delivered" '+(o.status==="delivered"?"selected":"")+' >Delivered</option><option value="cancelled" '+(o.status==="cancelled"?"selected":"")+' >Cancelled</option></select><button class="filter" onclick="sellerUpdateOrderStatus(\''+o.id+'\')">Save status</button></div>').join("");
 }
 async function sellerUpdateOrderStatus(id){
- const status=document.getElementById("seller-order-status-"+id).value;
- const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
- if(error){alert("Could not update order: "+error.message);return}
- alert("Order status updated successfully.");
- await sellerLoadOrders();
- await loadStoreProducts();
+ const field=document.getElementById("seller-order-status-"+id);if(!field)return;
+ if(sellerUpdateOrderStatus.busy)return;
+ sellerUpdateOrderStatus.busy=true;
+ const status=field.value,button=document.querySelector('button[onclick="sellerUpdateOrderStatus(\\''+id+'\\')"]');
+ if(button){button.disabled=true;button.textContent="Saving...";}
+ try{
+  const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
+  if(error){alert("Could not update order: "+error.message);return;}
+  alert("Order status updated successfully.");
+  await sellerLoadOrders();
+  await loadStoreProducts();
+ }catch(err){
+  alert("Could not confirm the order status update. Refresh your orders before trying again.");
+ }finally{
+  sellerUpdateOrderStatus.busy=false;
+  if(button){button.disabled=false;button.textContent="Save status";}
+ }
 }
 
 let sellerEditingProductId=null;
@@ -531,7 +542,24 @@ async function sellerDeleteProduct(id){
 }
 async function sellerSignOut(){await supabaseClient.auth.signOut();currentSellerStore=null;document.getElementById("sellerTools").style.display="none";document.getElementById("sellerLoginStatus").textContent="Seller signed out."}
 async function loadAdminSellerApplications(){const box=document.getElementById("adminSellerList");if(!box)return;box.textContent="Loading seller applications...";const {data,error}=await supabaseClient.from("seller_applications").select("*").order("created_at",{ascending:false}).limit(100);if(error){box.textContent="Could not load seller applications: "+error.message;return}if(!data.length){box.textContent="No seller applications yet.";return}box.innerHTML=data.map(s=>'<div style="border:1px solid #eee;padding:12px;margin:10px 0;border-radius:4px"><b>'+escapeHtml(s.store_name)+'</b><div class="sub">'+escapeHtml(s.owner_name)+' · '+escapeHtml(s.country)+'</div><div class="sub">'+escapeHtml(s.phone)+'</div><div class="sub">'+escapeHtml(s.id)+'</div><p>'+escapeHtml(s.description||"No description")+'</p><label class="sub">Application status</label><select id="seller-status-'+s.id+'" style="padding:9px;width:100%;margin:5px 0"><option value="pending" '+(s.status==="pending"?"selected":"")+'>Pending</option><option value="approved" '+(s.status==="approved"?"selected":"")+'>Approved</option><option value="rejected" '+(s.status==="rejected"?"selected":"")+'>Rejected</option></select><button class="filter" onclick="updateSellerApplication(\''+s.id+'\')">Save decision</button></div>').join("")}
-async function updateSellerApplication(id){const status=document.getElementById("seller-status-"+id).value;const {error}=await supabaseClient.from("seller_applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(error){alert("Could not update seller application: "+error.message);return}alert("Seller application status updated.");await loadAdminSellerApplications();}
+async function updateSellerApplication(id){
+ const field=document.getElementById("seller-status-"+id);if(!field)return;
+ if(updateSellerApplication.busy)return;
+ updateSellerApplication.busy=true;
+ const status=field.value,button=document.querySelector('button[onclick="updateSellerApplication(\\''+id+'\\')"]');
+ if(button){button.disabled=true;button.textContent="Saving...";}
+ try{
+  const {error}=await supabaseClient.from("seller_applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+  if(error){alert("Could not update seller application: "+error.message);return;}
+  alert("Seller application status updated.");
+  await loadAdminSellerApplications();
+ }catch(err){
+  alert("Could not confirm the application update. Refresh the seller applications list before trying again.");
+ }finally{
+  updateSellerApplication.busy=false;
+  if(button){button.disabled=false;button.textContent="Save decision";}
+ }
+}
 async function loadAdminOrders(){
  const box=document.getElementById("adminOrderList");if(!box)return;
  box.textContent="Loading all customer orders...";
