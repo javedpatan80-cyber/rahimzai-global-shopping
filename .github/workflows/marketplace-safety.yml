@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [phase1/staging-safety-checks]
+    branches: [phase1/staging-safety-checks, feature/global-marketplace-foundation]
 
 permissions:
   contents: read
@@ -60,6 +60,28 @@ jobs:
                   print("FAIL:", failure)
               raise SystemExit(1)
 
-          print("PASS: index.html exists and basic HTML structure is valid")
+          if 'id="productSort"' not in html:
+              failures.append("Marketplace sort control is missing")
+          if "Search products, categories and stores" not in html:
+              failures.append("Expanded marketplace search is missing")
+          if failures:
+              for failure in failures:
+                  print("FAIL:", failure)
+              raise SystemExit(1)
+
+          print("PASS: index.html structure and marketplace discovery controls")
           print(f"Detected {checker.scripts} script element(s)")
           PY
+      - name: Check inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, flags=re.I | re.S)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit("FAIL: no inline JavaScript found")
+          Path("/tmp/marketplace-inline.js").write_text("\n".join(inline), encoding="utf-8")
+          PY
+          node --check /tmp/marketplace-inline.js
