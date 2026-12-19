@@ -9,9 +9,10 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlsplit
 
 import jwt
-from jwt import InvalidTokenError, PyJWKClient
+from jwt import PyJWKClient
 
 
 class TokenVerificationError(ValueError):
@@ -26,8 +27,22 @@ def _jwks_client(jwks_url: str) -> PyJWKClient:
 def verify_supabase_access_token(token: str) -> dict[str, Any]:
     """Verify signature and standard claims against this project's Auth JWKS."""
     project_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-    if not project_url or not project_url.startswith("https://"):
-        raise TokenVerificationError("Supabase URL is not configured")
+    try:
+        parsed_url = urlsplit(project_url)
+        valid_project_url = (
+            parsed_url.scheme == "https"
+            and bool(parsed_url.hostname)
+            and parsed_url.username is None
+            and parsed_url.password is None
+            and parsed_url.path in ("", "/")
+            and not parsed_url.query
+            and not parsed_url.fragment
+        )
+    except ValueError:
+        valid_project_url = False
+
+    if not valid_project_url:
+        raise TokenVerificationError("A valid HTTPS Supabase project URL is required")
 
     issuer = f"{project_url}/auth/v1"
     jwks_url = f"{issuer}/.well-known/jwks.json"
@@ -42,7 +57,7 @@ def verify_supabase_access_token(token: str) -> dict[str, Any]:
             options={"require": ["exp", "iat", "iss", "aud", "sub"]},
             leeway=30,
         )
-    except (InvalidTokenError, Exception) as exc:
+    except Exception as exc:
         # Do not include token contents or remote response details in logs/errors.
         raise TokenVerificationError("Invalid or expired access token") from exc
 
