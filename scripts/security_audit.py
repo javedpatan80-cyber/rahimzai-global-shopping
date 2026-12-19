@@ -19,7 +19,7 @@ SKIP_PARTS = {".git", "node_modules", "dist", "build", ".next", ".venv", "__pyca
 SECRET_PATTERNS = {
     "private key block": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     "hard-coded credential assignment": re.compile(
-        r"(?i)\b(?:password|passwd|client_secret|service_role_key)\s*[:=]\s*['\"][^'\"]{8,}['\"]"
+        r"(?i)\b(?:password|passwd|client_secret|service_role_key)\s*[:=]\s*['\"][^'\"\r\n]{8,}['\"]"
     ),
 }
 
