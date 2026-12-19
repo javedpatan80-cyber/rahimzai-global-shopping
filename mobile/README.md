@@ -56,4 +56,4 @@ npm run cap:open:ios
 5. Confirm no Supabase service-role key or other private secret is included in the app.
 6. Complete Android signing and iOS signing, then submit through the owner's Play Console and Apple Developer accounts.
 
-This initial workspace is a scaffold, not a completed native build. Native platform folders, signed packages, device test reports, and store approvals are not included yet.
+This workspace now produces an unsigned Android debug APK and an unsigned iOS Simulator app through GitHub Actions. The generated native platform folders are build outputs and are not committed to the repository. The Android APK is for testing only; the iOS artifact targets the Simulator, not a physical iPhone. Signed release packages, physical-device test reports, and App Store / Play Store approvals are not included yet.
