@@ -309,7 +309,39 @@ function askSellerProduct(id){
 async function loadAdminProducts(){const box=document.getElementById("adminProductList");box.textContent="Loading...";const {data,error}=await supabaseClient.from("store_products").select("*").order("created_at",{ascending:false});if(error){box.textContent="Could not load products: "+error.message;return}if(!data.length){box.textContent="No products yet. Add your first product above.";return}box.innerHTML=data.map(p=>'<div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:10px 0"><img src="'+(p.image_url||"https://placehold.co/80x80")+'" style="width:58px;height:58px;object-fit:cover;border-radius:4px"><div style="flex:1"><b>'+escapeHtml(p.name)+'</b><div class="sub">'+escapeHtml(p.category)+' · '+Number(p.price).toLocaleString()+' AFN</div></div><button class="filter" onclick="editProduct(\''+p.id+'\')">Edit</button><button class="filter" onclick="deleteProduct(\''+p.id+'\')">Delete</button></div>').join("")}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function clearProductForm(){editingProductId=null;["prodName","prodPrice","prodCategory","prodDesc","prodImage"].forEach(id=>document.getElementById(id).value="")}
-async function saveProduct(){const name=document.getElementById("prodName").value.trim(),price=Number(document.getElementById("prodPrice").value),category=document.getElementById("prodCategory").value.trim()||"Other",description=document.getElementById("prodDesc").value.trim(),file=document.getElementById("prodImage").files[0];if(!name||!Number.isFinite(price)||price<0){alert("Enter product name and a valid price.");return}let image_url="";if(file){if(file.size>5242880){alert("Image must be 5 MB or smaller.");return}if(!["image/jpeg","image/png","image/webp"].includes(file.type)){alert("Use JPG, PNG or WebP image.");return}const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;const up=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});if(up.error){alert("Image upload failed: "+up.error.message);return}image_url=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl}else if(editingProductId){const {data}=await supabaseClient.from("store_products").select("image_url").eq("id",editingProductId).single();image_url=data?.image_url||""}const payload={name,price,category,description,image_url,is_active:true,updated_at:new Date().toISOString()};let result;if(editingProductId)result=await supabaseClient.from("store_products").update(payload).eq("id",editingProductId);else result=await supabaseClient.from("store_products").insert(payload);if(result.error){alert("Could not save product: "+result.error.message);return}clearProductForm();await loadAdminProducts();await loadStoreProducts();alert("Product saved successfully.")}
+async function saveProduct(){
+ if(saveProduct.inProgress)return;
+ saveProduct.inProgress=true;
+ const button=document.querySelector('#adminTools button[onclick="saveProduct()"]');
+ if(button)button.disabled=true;
+ try{
+  const name=document.getElementById("prodName").value.trim(),price=Number(document.getElementById("prodPrice").value),category=document.getElementById("prodCategory").value.trim()||"Other",description=document.getElementById("prodDesc").value.trim(),file=document.getElementById("prodImage").files[0];
+  if(!name||!Number.isFinite(price)||price<0){alert("Enter product name and a valid price.");return}
+  if(file&&file.size>5242880){alert("Image must be 5 MB or smaller.");return}
+  if(file&&!["image/jpeg","image/png","image/webp"].includes(file.type)){alert("Use JPG, PNG or WebP image.");return}
+  let image_url="";
+  if(file){
+   const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+   const up=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
+   if(up.error){alert("Image upload failed: "+up.error.message);return}
+   image_url=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
+  }else if(editingProductId){
+   const {data,error}=await supabaseClient.from("store_products").select("image_url").eq("id",editingProductId).single();
+   if(error){alert("Could not load the existing product image: "+error.message);return}
+   image_url=data?.image_url||"";
+  }
+  const payload={name,price,category,description,image_url,is_active:true,updated_at:new Date().toISOString()};
+  let result;
+  if(editingProductId)result=await supabaseClient.from("store_products").update(payload).eq("id",editingProductId).select("id").maybeSingle();
+  else result=await supabaseClient.from("store_products").insert(payload).select("id").single();
+  if(result.error){alert("Could not save product: "+result.error.message);return}
+  if(!result.data?.id){alert("The server did not confirm the product save. Refresh the product list before retrying.");return}
+  clearProductForm();
+  alert("Product saved successfully.");
+  try{await loadAdminProducts();await loadStoreProducts();}catch(refreshError){alert("Product save completed, but refreshing the lists failed. Reload the page to verify.");}
+ }catch(error){alert("Could not save product because of a network or app error. Refresh the product list before retrying in case the save completed.");}
+ finally{saveProduct.inProgress=false;if(button)button.disabled=false;}
+}
 async function editProduct(id){const {data,error}=await supabaseClient.from("store_products").select("*").eq("id",id).single();if(error){alert(error.message);return}editingProductId=id;document.getElementById("prodName").value=data.name;document.getElementById("prodPrice").value=data.price;document.getElementById("prodCategory").value=data.category;document.getElementById("prodDesc").value=data.description||"";document.getElementById("prodImage").value="";document.getElementById("prodName").scrollIntoView({behavior:"smooth",block:"center"})}
 async function deleteProduct(id){if(!confirm("Delete this product?"))return;const {error}=await supabaseClient.from("store_products").delete().eq("id",id);if(error){alert("Delete failed: "+error.message);return}await loadAdminProducts();await loadStoreProducts()}
 async function registerSeller(){
