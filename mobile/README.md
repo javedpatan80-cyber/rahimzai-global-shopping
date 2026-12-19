@@ -58,6 +58,14 @@ npm run cap:open:android
 npm run cap:open:ios
 ```
 
+## Android release-candidate build (unsigned)
+
+A separate manual GitHub Actions workflow, **Android unsigned release candidate**, builds an Android App Bundle (`.aab`) from the same online-only Capacitor app. Run it from the repository's Actions tab using **Run workflow**.
+
+The resulting artifact is an **unsigned release candidate only**. It is not ready for Play Console upload until the owner configures secure Android signing, verifies the signing identity, and completes release testing. Never put keystore files, passwords, or signing keys in the repository. Use protected GitHub Actions secrets only after the owner has created and securely backed up the signing materials.
+
+This workflow does not sign or publish the app and does not change the live website or production database.
+
 ## Before release
 
 1. Confirm the app identifier and store listing details.
