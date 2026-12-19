@@ -12,6 +12,19 @@ This folder is the initial Capacitor workspace for the Android and iOS apps.
 
 The local `www/index.html` is a minimal online-required fallback asset. It is not an offline version of the marketplace and stores no user or order data.
 
+## Test the Android debug APK
+
+The Android workflow creates a temporary debug APK artifact for testing. To test it on an Android phone:
+
+1. Open the repository's Pull requests page and select the mobile workspace pull request.
+2. Open its latest successful **Android debug build** workflow run.
+3. Download the `rahimzai-global-shopping-android-debug` artifact and extract the ZIP.
+4. Transfer or open `app-debug.apk` on the Android phone.
+5. If Android asks, allow installation from the browser or file manager used to open the APK, then install it.
+6. Connect to the internet, open the app, and test sign-in, browsing, and ordering.
+
+Only install this test APK if it came from this project's GitHub Actions workflow. It is a debug/testing build, not a Play Store release. Workflow artifacts expire after a short retention period and may need to be rebuilt.
+
 ## Requirements
 
 Use the Capacitor 9 toolchain (Node.js 24+; iOS builds require Xcode 27 or newer as stated in the current official setup guide). Android builds require Android Studio and an Android SDK. iOS builds require macOS and Xcode.
