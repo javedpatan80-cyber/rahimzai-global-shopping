@@ -571,7 +571,7 @@ async function sellerSaveProduct(){
   if(sellerEditingProductId)result=await supabaseClient.from("seller_products").update(payload).eq("id",sellerEditingProductId).eq("store_id",currentSellerStore.id).eq("seller_id",user.id).select("id").maybeSingle();
   else result=await supabaseClient.from("seller_products").insert({...payload,store_id:currentSellerStore.id,seller_id:user.id,is_active:true}).select("id").single();
   if(result.error){box.textContent="Could not save product: "+result.error.message;return}
-  if(sellerEditingProductId&&!result.data?.length){box.textContent="The update was not confirmed. Refresh your product list before retrying.";return}
+  if(!result.data?.id){box.textContent="The product save was not confirmed. Refresh your product list before retrying.";return}
   sellerCancelProductEdit();box.textContent="Product saved successfully.";
   try{await sellerLoadProducts();}catch(refreshError){box.textContent="Product save completed, but refreshing your product list failed. Use Refresh or reload to verify."}
   try{await loadStoreProducts();}catch(refreshError){box.textContent+=" Storefront refresh failed; reload the page to check."}
