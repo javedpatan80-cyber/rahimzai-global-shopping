@@ -6,6 +6,8 @@
 
 ## 1. Product goals
 
+See [Amazon-inspired engineering standards](amazon-inspired-engineering-standards.md) for the selected technology stack, security baseline, test matrix, and release gates.
+
 Build a secure, reliable, online-only, multi-vendor marketplace for customers and sellers in multiple countries. The platform should support web, Android, and iPhone clients, while keeping a single authoritative backend and database.
 
 Core journeys:
@@ -41,7 +43,7 @@ flowchart TB
   API --> OBS
 ```
 
-**Current implementation reality:** the live website is HTML/CSS/JavaScript using Supabase directly. The mobile workspace is an online-only Capacitor shell. Python/FastAPI is a planned API layer, not yet a deployed service. Keep current working flows stable while moving sensitive business operations behind server-controlled APIs in later phases.
+**Current implementation reality:** the live website is HTML/CSS/JavaScript using Supabase directly. The mobile workspace is an online-only Capacitor shell. Python/FastAPI now includes a read-only public catalog route that uses the Supabase publishable key and public RLS policies, but the API is not deployed. Keep current working flows stable while moving sensitive business operations behind server-controlled APIs in later phases.
 
 ## 3. Domain modules
 
