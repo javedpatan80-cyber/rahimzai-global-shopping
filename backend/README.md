@@ -1,26 +1,38 @@
-# Python backend foundation
+# Python API foundation
 
-This directory contains the first isolated FastAPI service for RAHIMZAI GLOBAL SHOPPING.
+This FastAPI service is an incremental backend foundation for RAHIMZAI GLOBAL SHOPPING. It is not deployed and is not yet connected to the production database.
 
 ## Run locally
 
-From this directory:
-
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
-pip install -r requirements.txt
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
 uvicorn app.main:app --reload
 ```
 
-Health check: `http://127.0.0.1:8000/api/v1/health`  
-API documentation: `http://127.0.0.1:8000/api/docs`
+On Windows PowerShell, set the environment variable with:
+```powershell
+$env:SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
+```
 
-## Scope and safety
+- Health: `GET /api/v1/health` (process health only; not database readiness)
+- Current user: `GET /api/v1/me` (requires a Supabase Auth access token)
+- Admin guard: `GET /api/v1/admin/me` (requires server-managed `app_metadata.role = "admin"`)
+- OpenAPI docs: `/api/docs`
 
-- This is an API process health check only; it does not claim that PostgreSQL or Supabase is reachable.
-- No database credentials, service-role keys, payment secrets, or production configuration are included.
-- No marketplace writes or order operations are exposed yet.\n- A small authorization helper accepts only already-verified JWT claims and reads the admin role from server-managed `app_metadata`; it deliberately ignores user-editable `user_metadata`.\n- The helper does not verify JWT signatures itself and is not wired to an API route yet. A cryptographic Supabase JWT verifier must run before it is used.
-- Do not deploy or connect this service to production until authentication verification, authorization, environment configuration, rate limiting, logging, and integration tests are implemented.
+## Authentication and security
 
-The existing live website and Supabase flows remain the current application. Future API routes must be introduced incrementally and must not trust client-supplied roles or prices.
+The API verifies Supabase access-token signatures using the project's Auth JWKS endpoint and checks issuer, `authenticated` audience, expiry, issued-at, subject, and role. Only ES256 and RS256 asymmetric signing algorithms are accepted. If a project still signs user access tokens with a legacy HS256 secret, this verifier intentionally rejects them; configure an asymmetric signing key before enabling these endpoints, or implement a separately reviewed legacy-key path that never exposes the signing secret.
+
+Set `SUPABASE_URL` only in the backend environment. Never commit signing secrets, the service-role key, or user tokens. Verification errors return a generic 401 and do not echo token contents.
+
+The admin route trusts only `app_metadata`, which must be assigned through a trusted server-side/admin process. It never trusts user-editable `user_metadata`. This API does not create or grant admin roles.
+
+## Current scope and limitations
+
+- No database connection, checkout, seller onboarding, order management, or production writes.
+- Admin endpoint currently demonstrates authorization only; it does not expose privileged data.
+- The health endpoint does not prove Supabase connectivity.
+- Run tests with `python -m pytest -q`.
