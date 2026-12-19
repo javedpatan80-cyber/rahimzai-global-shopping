@@ -6,6 +6,8 @@ replace a penetration test, provider-side RLS review, or production secrets scan
 """
 from __future__ import annotations
 
+import base64
+import json
 import re
 import sys
 from pathlib import Path
@@ -55,6 +57,16 @@ def main() -> int:
         for label, pattern in SECRET_PATTERNS.items():
             if pattern.search(content):
                 failures.append(f"{label} detected in {path.relative_to(ROOT)}")
+        # Public anon JWTs are expected in browser clients; only flag service_role.
+        for token in re.findall(r"\\beyJ[A-Za-z0-9_-]{20,}\\.eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}\\b", content):
+            try:
+                payload = token.split(".")[1]
+                payload += "=" * (-len(payload) % 4)
+                claims = json.loads(base64.urlsafe_b64decode(payload))
+                if claims.get("role") == "service_role":
+                    failures.append(f"Supabase service-role JWT detected in {path.relative_to(ROOT)}")
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+                continue
 
     migration = ROOT / "supabase/migrations/20261219000200_atomic_seller_inventory.sql"
     if migration.exists():
