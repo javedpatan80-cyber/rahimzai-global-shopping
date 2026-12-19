@@ -418,7 +418,6 @@ async function submitSellerCheckout(){
   const result=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
   if(result.error){
    status.textContent=result.error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+result.error.message;
-   await loadStoreProducts();
    return;
   }
   data=result.data;
