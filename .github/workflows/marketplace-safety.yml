@@ -142,8 +142,7 @@ jobs:
           if failed:
               raise SystemExit(1)
           PY
-      - name: Check inline JavaScript syntax
-        run: |
+      - name: Run Python security audit\n        run: python3 scripts/security_audit.py\n      - name: Check inline JavaScript syntax\n        run: |
           python3 - <<'PY'
           import re
           from pathlib import Path
