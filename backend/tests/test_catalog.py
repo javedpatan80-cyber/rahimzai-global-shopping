@@ -61,3 +61,29 @@ def test_catalog_rejects_invalid_payload(monkeypatch) -> None:
         pass
     else:
         raise AssertionError("Non-list catalog response must be rejected")
+
+
+
+def test_catalog_route_returns_public_items(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app import main
+
+    async def fake_products(limit: int):
+        assert limit == 7
+        return [{"id": "product-1", "name": "Sample", "price": 10, "currency": "USD"}]
+
+    monkeypatch.setattr(main, "fetch_public_products", fake_products)
+    response = TestClient(main.app).get("/api/v1/catalog/products?limit=7")
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [{"id": "product-1", "name": "Sample", "price": 10, "currency": "USD"}],
+        "count": 1,
+    }
+
+
+def test_catalog_route_caps_invalid_limit(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from app import main
+
+    response = TestClient(main.app).get("/api/v1/catalog/products?limit=500")
+    assert response.status_code == 422
