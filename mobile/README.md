@@ -14,7 +14,7 @@ The local `www/index.html` is a minimal online-required fallback asset. It is no
 
 ## Requirements
 
-Use the Capacitor 8 toolchain (Node.js 22+; see the official environment guide for current platform requirements). Android builds require Android Studio and an Android SDK. iOS builds require macOS and Xcode.
+Use the Capacitor 9 toolchain (Node.js 24+; iOS builds require Xcode 27 or newer as stated in the current official setup guide). Android builds require Android Studio and an Android SDK. iOS builds require macOS and Xcode.
 
 ## Setup
 
