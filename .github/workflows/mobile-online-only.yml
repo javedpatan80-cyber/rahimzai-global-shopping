@@ -49,6 +49,7 @@ jobs:
           if (config.appName !== 'RAHIMZAI GLOBAL SHOPPING') fail('Unexpected appName');
           if (config.webDir !== 'www') fail('webDir must be www');
           if (config.server?.url !== liveUrl) fail('Remote production URL must match the live marketplace');
+          if (!html.includes(liveUrl)) fail('Fallback retry destination must match the live marketplace');
           if (config.server?.cleartext !== false) fail('Cleartext traffic must remain disabled');
           if (config.android?.allowMixedContent !== false) fail('Android mixed content must remain disabled');
           if (!config.server?.allowNavigation?.includes(liveHost)) fail('Live marketplace host must be allowlisted');
