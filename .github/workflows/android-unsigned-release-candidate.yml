@@ -1,6 +1,10 @@
 name: Android unsigned release candidate
 
 on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-unsigned-release-candidate.yml"
   workflow_dispatch:
 
 permissions:
