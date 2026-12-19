@@ -461,7 +461,7 @@ async function sellerUpdateOrderStatus(id){
  const field=document.getElementById("seller-order-status-"+id);if(!field)return;
  if(sellerUpdateOrderStatus.busy)return;
  sellerUpdateOrderStatus.busy=true;
- const status=field.value,button=document.querySelector('button[onclick="sellerUpdateOrderStatus(\\''+id+'\\')"]');
+ const status=field.value,button=field.parentElement?.querySelector("button");
  if(button){button.disabled=true;button.textContent="Saving...";}
  try{
   const {data,error}=await supabaseClient.rpc("seller_update_order_status",{p_order_id:id,p_status:status});
@@ -546,7 +546,7 @@ async function updateSellerApplication(id){
  const field=document.getElementById("seller-status-"+id);if(!field)return;
  if(updateSellerApplication.busy)return;
  updateSellerApplication.busy=true;
- const status=field.value,button=document.querySelector('button[onclick="updateSellerApplication(\\''+id+'\\')"]');
+ const status=field.value,button=field.parentElement?.querySelector("button");
  if(button){button.disabled=true;button.textContent="Saving...";}
  try{
   const {error}=await supabaseClient.from("seller_applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
