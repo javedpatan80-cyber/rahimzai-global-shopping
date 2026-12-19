@@ -1,6 +1,4 @@
 import asyncio
-from urllib.parse import parse_qs, urlsplit
-
 import httpx
 import pytest
 
