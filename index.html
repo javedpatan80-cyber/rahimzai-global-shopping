@@ -357,18 +357,25 @@ async function sellerLogin(){
  }
 }
 async function sellerSaveStoreProfile(){
- if(!currentSellerStore)return;
- const store_name=document.getElementById("sellerStoreName").value.trim(),description=document.getElementById("sellerStoreDescription").value.trim(),status=document.getElementById("sellerStoreProfileStatus");
- if(store_name.length<2||store_name.length>120){status.textContent="Store name must be between 2 and 120 characters.";return}
- if(description.length>1000){status.textContent="Description must be 1000 characters or fewer.";return}
- status.textContent="Saving store profile...";
- const {data,error}=await supabaseClient.rpc("seller_update_store_profile",{p_store_name:store_name,p_description:description});
- if(error){status.textContent="Could not save store profile: "+error.message;return}
- currentSellerStore.store_name=data.store_name;currentSellerStore.description=data.description;
- document.getElementById("sellerWelcome").textContent=data.store_name;
- status.textContent="Store profile saved successfully.";
- await loadStoreProducts();
- if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
+ if(!currentSellerStore||sellerSaveStoreProfile.inProgress)return;
+ sellerSaveStoreProfile.inProgress=true;
+ const status=document.getElementById("sellerStoreProfileStatus"),button=status?.parentElement?.querySelector("button");
+ if(button)button.disabled=true;
+ try{
+  const store_name=document.getElementById("sellerStoreName").value.trim(),description=document.getElementById("sellerStoreDescription").value.trim();
+  if(store_name.length<2||store_name.length>120){status.textContent="Store name must be between 2 and 120 characters.";return}
+  if(description.length>1000){status.textContent="Description must be 1000 characters or fewer.";return}
+  status.textContent="Saving store profile...";
+  const {data,error}=await supabaseClient.rpc("seller_update_store_profile",{p_store_name:store_name,p_description:description});
+  if(error){status.textContent="Could not save store profile: "+error.message;return}
+  if(!data){status.textContent="The server did not confirm the saved store profile. Refresh and check before retrying.";return}
+  currentSellerStore.store_name=data.store_name;currentSellerStore.description=data.description;
+  document.getElementById("sellerWelcome").textContent=data.store_name;
+  status.textContent="Store profile saved successfully.";
+  try{await loadStoreProducts();}catch(refreshError){status.textContent+=" Product list refresh failed; use Refresh to check."}
+  if(new URLSearchParams(window.location.search).get("store"))try{await loadStorefrontRoute();}catch(refreshError){status.textContent+=" Storefront refresh failed; reload the page to check."}
+ }catch(error){status.textContent="Could not save store profile because of a network or app error: "+(error?.message||"Please try again after refreshing.");}
+ finally{sellerSaveStoreProfile.inProgress=false;if(button)button.disabled=false;}
 }
 async function sellerLoadProducts(){
  const box=document.getElementById("sellerProductList");box.textContent="Loading your products...";
@@ -505,29 +512,39 @@ async function sellerEditProduct(id){
  document.getElementById("sellerProductName").scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function sellerSaveProduct(){
- if(!currentSellerStore)return;
- const name=document.getElementById("sellerProductName").value.trim(),price=Number(document.getElementById("sellerProductPrice").value),stockText=document.getElementById("sellerProductStock").value.trim(),stock_quantity=stockText===""?null:Number(stockText),currency=document.getElementById("sellerProductCurrency").value,category=document.getElementById("sellerProductCategory").value.trim()||"Other",image_url=document.getElementById("sellerProductImage").value.trim(),file=document.getElementById("sellerProductImageFile").files[0],description=document.getElementById("sellerProductDescription").value.trim(),box=document.getElementById("sellerProductStatus");
- if(name.length<2||!Number.isFinite(price)||price<=0){box.textContent="Enter a product name and a price greater than zero.";return}
- if(stock_quantity!==null&&(!Number.isInteger(stock_quantity)||stock_quantity<0)){box.textContent="Stock quantity must be a whole number of zero or more.";return}
- if(image_url){try{const u=new URL(image_url);if(!["http:","https:"].includes(u.protocol))throw new Error()}catch{box.textContent="Enter a valid product image URL beginning with https://";return}}
- box.textContent=sellerEditingProductId?"Updating product...":"Saving product...";
- const user=(await supabaseClient.auth.getUser()).data.user;if(!user){box.textContent="Please sign in again.";return}
- let finalImageUrl=image_url;
- if(file){
-  if(file.size>5242880){box.textContent="Product image must be 5 MB or smaller.";return}
-  if(!["image/jpeg","image/png","image/webp"].includes(file.type)){box.textContent="Use a JPG, PNG or WebP product image.";return}
-  const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
-  const path="seller/"+user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
-  const upload=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
-  if(upload.error){box.textContent="Image upload failed: "+upload.error.message;return}
-  finalImageUrl=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
- }
- const payload={name,price,currency,category,image_url:finalImageUrl,description,stock_quantity,updated_at:new Date().toISOString()};
- let result;
- if(sellerEditingProductId)result=await supabaseClient.from("seller_products").update(payload).eq("id",sellerEditingProductId).eq("store_id",currentSellerStore.id).eq("seller_id",user.id);
- else result=await supabaseClient.from("seller_products").insert({...payload,store_id:currentSellerStore.id,seller_id:user.id,is_active:true});
- if(result.error){box.textContent="Could not save product: "+result.error.message;return}
- sellerCancelProductEdit();box.textContent="Product saved successfully.";await sellerLoadProducts();await loadStoreProducts();
+ if(!currentSellerStore||sellerSaveProduct.inProgress)return;
+ sellerSaveProduct.inProgress=true;
+ const box=document.getElementById("sellerProductStatus"),button=document.getElementById("sellerProductSaveButton");
+ if(button)button.disabled=true;
+ try{
+  const name=document.getElementById("sellerProductName").value.trim(),price=Number(document.getElementById("sellerProductPrice").value),stockText=document.getElementById("sellerProductStock").value.trim(),stock_quantity=stockText===""?null:Number(stockText),currency=document.getElementById("sellerProductCurrency").value,category=document.getElementById("sellerProductCategory").value.trim()||"Other",image_url=document.getElementById("sellerProductImage").value.trim(),file=document.getElementById("sellerProductImageFile").files[0],description=document.getElementById("sellerProductDescription").value.trim();
+  if(name.length<2||!Number.isFinite(price)||price<=0){box.textContent="Enter a product name and a price greater than zero.";return}
+  if(stock_quantity!==null&&(!Number.isInteger(stock_quantity)||stock_quantity<0)){box.textContent="Stock quantity must be a whole number of zero or more.";return}
+  if(image_url){try{const u=new URL(image_url);if(!["http:","https:"].includes(u.protocol))throw new Error()}catch{box.textContent="Enter a valid product image URL beginning with https://";return}}
+  if(file&&file.size>5242880){box.textContent="Product image must be 5 MB or smaller.";return}
+  if(file&& !["image/jpeg","image/png","image/webp"].includes(file.type)){box.textContent="Use a JPG, PNG or WebP product image.";return}
+  box.textContent=sellerEditingProductId?"Updating product...":"Saving product...";
+  const {data:authData,error:authError}=await supabaseClient.auth.getUser(),user=authData?.user;
+  if(authError||!user){box.textContent="Please sign in again before saving.";return}
+  let finalImageUrl=image_url;
+  if(file){
+   const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+   const path="seller/"+user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+   const upload=await supabaseClient.storage.from("rahimzai-products").upload(path,file,{upsert:false,contentType:file.type});
+   if(upload.error){box.textContent="Image upload failed: "+upload.error.message;return}
+   finalImageUrl=supabaseClient.storage.from("rahimzai-products").getPublicUrl(path).data.publicUrl;
+  }
+  const payload={name,price,currency,category,image_url:finalImageUrl,description,stock_quantity,updated_at:new Date().toISOString()};
+  let result;
+  if(sellerEditingProductId)result=await supabaseClient.from("seller_products").update(payload).eq("id",sellerEditingProductId).eq("store_id",currentSellerStore.id).eq("seller_id",user.id);
+  else result=await supabaseClient.from("seller_products").insert({...payload,store_id:currentSellerStore.id,seller_id:user.id,is_active:true});
+  if(result.error){box.textContent="Could not save product: "+result.error.message;return}
+  if(sellerEditingProductId&&!result.data?.length){box.textContent="The update was not confirmed. Refresh your product list before retrying.";return}
+  sellerCancelProductEdit();box.textContent="Product saved successfully.";
+  try{await sellerLoadProducts();}catch(refreshError){box.textContent="Product save completed, but refreshing your product list failed. Use Refresh or reload to verify."}
+  try{await loadStoreProducts();}catch(refreshError){box.textContent+=" Storefront refresh failed; reload the page to check."}
+ }catch(error){box.textContent="Could not save product because of a network or app error. Refresh your products before retrying in case the save completed.";}
+ finally{sellerSaveProduct.inProgress=false;if(button)button.disabled=false;}
 }
 async function sellerToggleProduct(id,active){
  const user=(await supabaseClient.auth.getUser()).data.user;if(!user)return;
