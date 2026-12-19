@@ -332,20 +332,29 @@ async function registerSeller(){
 let currentSellerStore=null;
 async function sellerLogin(){
  const email=document.getElementById("sellerLoginEmail").value.trim().toLowerCase(),password=document.getElementById("sellerLoginPassword").value,status=document.getElementById("sellerLoginStatus");
+ const button=document.querySelector('#seller button[onclick="sellerLogin()"]');
  if(!email||!password){status.textContent="Enter your seller email and password.";return}
+ if(button){button.disabled=true;button.textContent="Signing in...";}
  status.textContent="Signing in...";
- const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
- if(error){status.textContent="Sign-in failed: "+error.message;return}
- const {data:app,error:appError}=await supabaseClient.from("seller_applications").select("status,store_name,country").eq("id",data.user.id).maybeSingle();
- if(appError){status.textContent="Could not check seller approval: "+appError.message;return}
- if(!app||app.status!=="approved"){await supabaseClient.auth.signOut();status.textContent=app?.status==="rejected"?"Your application was not approved. Please contact the administrator.":"Your seller application is still pending approval.";return}
- const {data:store,error:storeError}=await supabaseClient.from("seller_stores").select("*").eq("seller_id",data.user.id).eq("is_active",true).maybeSingle();
- if(storeError||!store){status.textContent="Your application is approved, but store setup is not ready. Please contact the administrator.";return}
- currentSellerStore=store;status.textContent="Seller signed in successfully.";
- document.getElementById("sellerTools").style.display="block";document.getElementById("sellerWelcome").textContent=store.store_name;document.getElementById("sellerStoreInfo").textContent="Country: "+store.country+" · Store ID: "+store.slug;
- document.getElementById("sellerStoreName").value=store.store_name||"";
- document.getElementById("sellerStoreDescription").value=store.description||"";
- await sellerLoadProducts();await sellerLoadOrders();document.getElementById("sellerTools").scrollIntoView({behavior:"smooth",block:"start"});
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+  if(error){status.textContent="Sign-in failed: "+error.message;return}
+  if(!data?.user){status.textContent="Sign-in did not return an account. Please try again.";return}
+  const {data:app,error:appError}=await supabaseClient.from("seller_applications").select("status,store_name,country").eq("id",data.user.id).maybeSingle();
+  if(appError){await supabaseClient.auth.signOut();status.textContent="Could not check seller approval: "+appError.message;return}
+  if(!app||app.status!=="approved"){await supabaseClient.auth.signOut();status.textContent=app?.status==="rejected"?"Your application was not approved. Please contact the administrator.":"Your seller application is still pending approval.";return}
+  const {data:store,error:storeError}=await supabaseClient.from("seller_stores").select("*").eq("seller_id",data.user.id).eq("is_active",true).maybeSingle();
+  if(storeError||!store){await supabaseClient.auth.signOut();status.textContent="Your application is approved, but store setup is not ready. Please contact the administrator.";return}
+  currentSellerStore=store;status.textContent="Seller signed in successfully.";
+  document.getElementById("sellerTools").style.display="block";document.getElementById("sellerWelcome").textContent=store.store_name;document.getElementById("sellerStoreInfo").textContent="Country: "+store.country+" · Store ID: "+store.slug;
+  document.getElementById("sellerStoreName").value=store.store_name||"";
+  document.getElementById("sellerStoreDescription").value=store.description||"";
+  await sellerLoadProducts();await sellerLoadOrders();document.getElementById("sellerTools").scrollIntoView({behavior:"smooth",block:"start"});
+ }catch(err){
+  status.textContent="Seller sign-in could not be completed: "+(err?.message||"Check your internet connection and try again.");
+ }finally{
+  if(button){button.disabled=false;button.textContent="Seller Sign In";}
+ }
 }
 async function sellerSaveStoreProfile(){
  if(!currentSellerStore)return;
@@ -393,17 +402,41 @@ async function orderSellerProduct(productId,storeId){
  document.getElementById("sellerCheckoutModal").style.display="flex";
 }
 async function submitSellerCheckout(){
- const p=currentSellerCheckoutProduct;if(!p)return;
+ if(!currentSellerCheckoutProduct)return;
+ if(submitSellerCheckout.inProgress)return;
+ submitSellerCheckout.inProgress=true;
+ const button=document.querySelector('#sellerCheckoutModal button[onclick="submitSellerCheckout()"]');
+ const p=currentSellerCheckoutProduct;
  const customer_name=document.getElementById("sellerCheckoutName").value.trim(),customer_phone=document.getElementById("sellerCheckoutPhone").value.trim(),delivery_address=document.getElementById("sellerCheckoutAddress").value.trim(),quantity=Number(document.getElementById("sellerCheckoutQuantity").value),status=document.getElementById("sellerCheckoutStatus");
- if(customer_name.length<2||customer_phone.length<5||delivery_address.length<4){status.textContent="Please enter your name, phone number and full delivery address.";return;}
- if(!Number.isInteger(quantity)||quantity<1||quantity>100){status.textContent="Enter a quantity from 1 to 100.";return;}
- if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&quantity>Number(p.stock_quantity)){status.textContent="Only "+p.stock_quantity+" item(s) are currently available.";return;}
+ if(customer_name.length<2||customer_phone.length<5||delivery_address.length<4){status.textContent="Please enter your name, phone number and full delivery address.";submitSellerCheckout.inProgress=false;return;}
+ if(!Number.isInteger(quantity)||quantity<1||quantity>100){status.textContent="Enter a quantity from 1 to 100.";submitSellerCheckout.inProgress=false;return;}
+ if(p.stock_quantity!==null&&p.stock_quantity!==undefined&&quantity>Number(p.stock_quantity)){status.textContent="Only "+p.stock_quantity+" item(s) are currently available.";submitSellerCheckout.inProgress=false;return;}
+ if(button){button.disabled=true;button.textContent="Submitting...";}
  status.textContent="Submitting your order securely...";
- const {data,error}=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
- if(error){status.textContent=error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+error.message;await loadStoreProducts();return;}
+ let data;
+ try{
+  const result=await supabaseClient.rpc("place_seller_order_v2",{p_product_id:p.id,p_quantity:quantity,p_customer_name:customer_name,p_customer_phone:customer_phone,p_delivery_address:delivery_address});
+  if(result.error){
+   status.textContent=result.error.message.includes("Not enough stock")?"Sorry, stock has changed. Please reduce the quantity and try again.":"Could not place order: "+result.error.message;
+   await loadStoreProducts();
+   return;
+  }
+  data=result.data;
+ }catch(err){
+  status.textContent="We couldn't confirm whether the order was received. Check My Orders before trying again to avoid a duplicate order.";
+  return;
+ }finally{
+  submitSellerCheckout.inProgress=false;
+  if(button){button.disabled=false;button.textContent="Place Order";}
+ }
+ if(!data||!data.tracking_code){
+  status.textContent="The server response was incomplete. Check My Orders before submitting again.";
+  return;
+ }
  closeSellerCheckout();
- alert("Order submitted! Tracking code: "+data.tracking_code+"\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\nKeep this code to track your order.");
- await loadCustomerOrders();await loadStoreProducts();
+ alert("Order submitted! Tracking code: "+data.tracking_code+"\\nTotal: "+Number(data.total).toLocaleString()+" "+data.currency+"\\nKeep this code to track your order.");
+ const refreshes=await Promise.allSettled([loadCustomerOrders(),loadStoreProducts()]);
+ if(refreshes.some(x=>x.status==="rejected"))console.warn("Order submitted, but some page data could not refresh.");
  if(new URLSearchParams(window.location.search).get("store"))await loadStorefrontRoute();
 }
 async function sellerLoadOrders(){
