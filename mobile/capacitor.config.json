@@ -1,0 +1,15 @@
+{
+  "appId": "com.rahimzai.globalshopping",
+  "appName": "RAHIMZAI GLOBAL SHOPPING",
+  "webDir": "www",
+  "server": {
+    "url": "https://rahimzaiglobal-shopping.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "rahimzaiglobal-shopping.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
