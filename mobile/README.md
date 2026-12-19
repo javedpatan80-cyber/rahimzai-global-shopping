@@ -2,6 +2,17 @@
 
 This folder is the initial Capacitor workspace for the Android and iOS apps.
 
+## د Android موبایل لپاره د ازموینې لارښود (پښتو)
+
+1. د GitHub د همدې پروژې د Pull request #10 پاڼه پرانیزئ.
+2. د وروستي بریالي **Android debug build** د کار (workflow) پاڼه خلاصه کړئ.
+3. د `rahimzai-global-shopping-android-debug` نومې Artifact ډاونلوډ او ZIP خلاص کړئ.
+4. د ZIP دننه `app-debug.apk` خپل Android موبایل ته ولېږئ.
+5. فایل پرانیزئ؛ که Android اجازه وغواړي، یوازې هغه Browser یا File Manager ته د دې APK د نصب اجازه ورکړئ چې فایل مو پرې پرانیستی.
+6. اپ نصب او خلاص کړئ. انټرنېټ باید فعال وي؛ بیا د ننوتلو، محصولاتو لیدلو او فرمایش ازموینه وکړئ.
+
+**مهم:** یوازې د همدې GitHub پروژې له Actions څخه جوړ شوی APK نصب کړئ. دا د ازموینې Debug نسخه ده، د Play Store وروستۍ نسخه نه ده. د GitHub د ازموینې فایلونه موقتي دي او له څو ورځو وروسته ختمېږي. د نصب اجازه ورکول د Android د نسخې له مخې لږ توپیر لرلای شي.
+
 ## Online-only behavior
 
 - The app opens the live HTTPS marketplace: https://rahimzai-global-shopping.vercel.app
