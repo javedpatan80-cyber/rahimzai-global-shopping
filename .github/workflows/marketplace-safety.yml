@@ -69,6 +69,20 @@ jobs:
                   print("FAIL:", failure)
               raise SystemExit(1)
 
+          # Cancellation must restore reserved stock only on the first transition.
+          workflow = Path("supabase/order-status-workflow.sql").read_text(encoding="utf-8").lower()
+          normalized_workflow = re.sub(r"\\s+", " ", workflow)
+          cancellation_checks = {
+              "cancelled order returns reserved stock": "set stock_quantity=stock_quantity+v_order.quantity" in normalized_workflow,
+              "stock restoration skips untracked inventory": "where id=v_order.product_id and stock_quantity is not null" in normalized_workflow,
+              "repeated status update exits before restoration": normalized_workflow.index("if v_order.status=p_status then") < normalized_workflow.index("if p_status='cancelled' and v_order.product_id is not null then"),
+          }
+          failed = [name for name, passed in cancellation_checks.items() if not passed]
+          for name, passed in cancellation_checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+
           print("PASS: index.html structure and marketplace discovery controls")
           print(f"Detected {checker.scripts} script element(s)")
           PY
