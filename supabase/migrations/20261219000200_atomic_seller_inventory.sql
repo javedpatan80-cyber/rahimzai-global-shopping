@@ -8,8 +8,21 @@
 -- row lock prevents two concurrent checkouts from selling the same final unit.
 
 alter table public.seller_products
-  add column if not exists stock_quantity integer
-  check (stock_quantity is null or stock_quantity >= 0);
+  add column if not exists stock_quantity integer;
+
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.seller_products'::regclass
+      and conname = 'seller_products_stock_quantity_nonnegative'
+  ) then
+    alter table public.seller_products
+      add constraint seller_products_stock_quantity_nonnegative
+      check (stock_quantity is null or stock_quantity >= 0);
+  end if;
+end;
+$;
 
 alter table public.seller_orders
   add column if not exists customer_id uuid references auth.users(id) on delete set null;
