@@ -82,7 +82,7 @@ jobs:
           if not path.is_file():
               raise SystemExit("FAIL: atomic inventory migration is missing")
 
-          sql = re.sub(r"\\s+", " ", path.read_text(encoding="utf-8").lower())
+          sql = re.sub(r"\s+", " ", path.read_text(encoding="utf-8").lower())
           checks = {
               "nullable stock tracking column": "add column if not exists stock_quantity integer" in sql,
               "non-negative stock constraint": "stock_quantity is null or stock_quantity >= 0" in sql,
