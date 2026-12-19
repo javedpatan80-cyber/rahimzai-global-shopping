@@ -98,6 +98,9 @@ def main() -> int:
             if not passed:
                 failures.append(name)
 
+    if re.search(r"(?im)^\\s*const\\s+ADMIN_EMAIL\\s*=\\s*['\\\"][^'\\\"]+['\\\"]\\s*;", html):
+        warnings.append("Administrator email is hard-coded in the browser; client-side allowlists are not an authorization boundary. Move admin authorization to protected server/database roles.")
+
     legacy_orders = ROOT / "supabase/seller-orders.sql"
     if legacy_orders.exists():
         sql = re.sub(r"\s+", " ", legacy_orders.read_text(encoding="utf-8").lower())
