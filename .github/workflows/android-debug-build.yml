@@ -57,3 +57,15 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build unsigned release App Bundle
+        working-directory: mobile/android
+        run: ./gradlew bundleRelease
+
+      - name: Upload unsigned release App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahimzai-global-shopping-android-unsigned-aab
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
