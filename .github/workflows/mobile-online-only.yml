@@ -1,0 +1,73 @@
+name: Mobile online-only checks
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-online-only.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-online-only.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-mobile-shell:
+    name: Validate Capacitor shell and online-only rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Validate mobile configuration
+        working-directory: mobile
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const config = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+          const html = fs.readFileSync('www/index.html', 'utf8');
+          const liveUrl = 'https://rahimzai-global-shopping.vercel.app';
+          const liveHost = new URL(liveUrl).host;
+
+          const fail = (message) => {
+            console.error(`FAIL: ${message}`);
+            process.exitCode = 1;
+          };
+
+          if (config.appId !== 'com.rahimzai.globalshopping') fail('Unexpected appId');
+          if (config.appName !== 'RAHIMZAI GLOBAL SHOPPING') fail('Unexpected appName');
+          if (config.webDir !== 'www') fail('webDir must be www');
+          if (config.server?.url !== liveUrl) fail('Remote production URL must match the live marketplace');
+          if (!html.includes(liveUrl)) fail('Fallback retry destination must match the live marketplace');
+          if (config.server?.cleartext !== false) fail('Cleartext traffic must remain disabled');
+          if (config.android?.allowMixedContent !== false) fail('Android mixed content must remain disabled');
+          if (!config.server?.allowNavigation?.includes(liveHost)) fail('Live marketplace host must be allowlisted');
+
+          for (const name of ['@capacitor/core', '@capacitor/cli', '@capacitor/android', '@capacitor/ios']) {
+            const version = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
+            if (version !== '9.1.1') fail(`${name} must be pinned to 9.1.1`);
+          }
+
+          if (!fs.existsSync('www/index.html')) fail('Missing webDir entry point');
+          if (!/internet connection is required|works online only/i.test(html)) fail('Fallback must explain online-only operation');
+          if (/serviceWorker|service-worker|navigator\.serviceWorker|caches\.open|indexedDB/i.test(html)) fail('Offline/service-worker storage is not allowed in the shell');
+
+          const forbidden = ['service-worker.js', 'sw.js'];
+          for (const file of forbidden) {
+            if (fs.existsSync(file) || fs.existsSync(`www/${file}`)) fail(`Offline worker file is forbidden: ${file}`);
+          }
+
+          if (process.exitCode) process.exit(process.exitCode);
+          console.log('Mobile shell configuration and online-only checks passed.');
+          NODE

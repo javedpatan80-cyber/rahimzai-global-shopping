@@ -120,4 +120,7 @@ using (lower(coalesce(auth.jwt()->>'email','')) = 'javedpatan80@gmail.com')
 with check (lower(coalesce(auth.jwt()->>'email','')) = 'javedpatan80@gmail.com');
 
 grant select on public.seller_stores to anon, authenticated;
-grant select, insert, update, delete on public.seller_products to anon, authenticated;
+-- Public visitors may read active products; only signed-in roles may attempt writes.
+-- RLS still decides which authenticated seller/admin rows can be changed.
+grant select on public.seller_products to anon, authenticated;
+grant insert, update, delete on public.seller_products to authenticated;

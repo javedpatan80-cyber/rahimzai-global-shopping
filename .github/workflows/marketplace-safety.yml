@@ -20,6 +20,7 @@ jobs:
           python3 - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
+          import re
 
           source = Path("index.html")
           if not source.is_file():
@@ -69,9 +70,80 @@ jobs:
                   print("FAIL:", failure)
               raise SystemExit(1)
 
+          # Cancellation must restore reserved stock only on the first transition.
+          workflow = Path("supabase/order-status-workflow.sql").read_text(encoding="utf-8").lower()
+          normalized_workflow = re.sub(r"\s+", " ", workflow)
+          cancellation_checks = {
+              "cancelled order returns reserved stock": "set stock_quantity=stock_quantity+v_order.quantity" in normalized_workflow,
+              "stock restoration skips untracked inventory": "where id=v_order.product_id and stock_quantity is not null" in normalized_workflow,
+              "repeated status update exits before restoration": normalized_workflow.index("if v_order.status=p_status then") < normalized_workflow.index("if p_status='cancelled' and v_order.product_id is not null then"),
+          }
+          failed = [name for name, passed in cancellation_checks.items() if not passed]
+          for name, passed in cancellation_checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+
           print("PASS: index.html structure and marketplace discovery controls")
           print(f"Detected {checker.scripts} script element(s)")
           PY
+      - name: Validate atomic inventory reservation migration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("supabase/migrations/20261219000200_atomic_seller_inventory.sql")
+          if not path.is_file():
+              raise SystemExit("FAIL: atomic inventory migration is missing")
+
+          sql = re.sub(r"\s+", " ", path.read_text(encoding="utf-8").lower())
+          checks = {
+              "nullable stock tracking column": "add column if not exists stock_quantity integer" in sql,
+              "non-negative stock constraint": "stock_quantity is null or stock_quantity >= 0" in sql,
+              "authenticated customer required": "if auth.uid() is null" in sql,
+              "product row locked during checkout": "for update of sp" in sql,
+              "insufficient stock rejected": "p.stock_quantity < p_quantity" in sql,
+              "stock decremented in same transaction": "set stock_quantity = stock_quantity - p_quantity" in sql,
+              "customer owns order": "p.id, auth.uid()" in sql,
+              "order insert follows reservation": sql.index("set stock_quantity = stock_quantity - p_quantity") < sql.index("insert into public.seller_orders"),
+              "anonymous RPC access revoked": "from public, anon, authenticated" in sql,
+              "RPC granted only to signed-in users": "to authenticated" in sql,
+          }
+
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+          PY
+      - name: Validate customer checkout and tracking RPC contract
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          migration = Path("supabase/migrations/20261219000200_atomic_seller_inventory.sql").read_text(encoding="utf-8").lower()
+          checks = {
+              "checkout calls atomic seller order RPC": 'rpc("place_seller_order_v2"' in html,
+              "checkout sends product id": "p_product_id:p.id" in html,
+              "checkout sends quantity": "p_quantity:quantity" in html,
+              "checkout sends customer name": "p_customer_name:customer_name" in html,
+              "checkout sends customer phone": "p_customer_phone:customer_phone" in html,
+              "checkout sends delivery address": "p_delivery_address:delivery_address" in html,
+              "checkout requires tracking code in response": "data.tracking_code" in html,
+              "tracking screen calls seller tracking RPC": 'rpc("track_seller_order"' in html,
+              "migration defines matching order RPC": "create or replace function public.place_seller_order_v2(" in migration,
+          }
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+          PY
+      - name: Run Python security audit
+        run: python3 scripts/security_audit.py
       - name: Check inline JavaScript syntax
         run: |
           python3 - <<'PY'
@@ -85,3 +157,24 @@ jobs:
           Path("/tmp/marketplace-inline.js").write_text("\n".join(inline), encoding="utf-8")
           PY
           node --check /tmp/marketplace-inline.js
+
+  python-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile Python source
+        run: python -m compileall -q app tests
+      - name: Run backend API tests
+        run: python -m pytest -q
