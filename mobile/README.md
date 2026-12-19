@@ -76,3 +76,12 @@ This workflow does not sign or publish the app and does not change the live webs
 6. Complete Android signing and iOS signing, then submit through the owner's Play Console and Apple Developer accounts.
 
 This workspace now produces an unsigned Android debug APK and an unsigned iOS Simulator app through GitHub Actions. The generated native platform folders are build outputs and are not committed to the repository. The Android APK is for testing only; the iOS artifact targets the Simulator, not a physical iPhone. Signed release packages, physical-device test reports, and App Store / Play Store approvals are not included yet.
+
+## Android reinstall and update troubleshooting
+
+The CI debug APK is signed with the runner's generated debug keystore. A later CI run may therefore produce an APK whose signing certificate differs from an earlier debug APK, even when the application ID is unchanged. Android will reject an update over the earlier installation with an installation error.
+
+- If Android reports that the app is not installed or that the package conflicts with an existing app, first keep the existing app installed and report the exact Android error if you need to preserve local app data.
+- If you are comfortable removing the test installation, uninstall the earlier debug build from Android Settings, then install the newly downloaded APK.
+- Uninstalling may clear local app/session data on the device. Server-side marketplace records in Supabase are not removed by uninstalling the app.
+- Do not use a CI debug APK as a production upgrade path. A production release needs a stable, securely managed signing key and a signed release build. Never commit a keystore or its passwords to the repository.
