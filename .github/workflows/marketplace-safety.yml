@@ -117,6 +117,31 @@ jobs:
           if failed:
               raise SystemExit(1)
           PY
+      - name: Validate customer checkout and tracking RPC contract
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          migration = Path("supabase/migrations/20261219000200_atomic_seller_inventory.sql").read_text(encoding="utf-8").lower()
+          checks = {
+              "checkout calls atomic seller order RPC": 'rpc("place_seller_order_v2"' in html,
+              "checkout sends product id": "p_product_id:p.id" in html,
+              "checkout sends quantity": "p_quantity:quantity" in html,
+              "checkout sends customer name": "p_customer_name:customer_name" in html,
+              "checkout sends customer phone": "p_customer_phone:customer_phone" in html,
+              "checkout sends delivery address": "p_delivery_address:delivery_address" in html,
+              "checkout requires tracking code in response": "data.tracking_code" in html,
+              "tracking screen calls seller tracking RPC": 'rpc("track_seller_order"' in html,
+              "migration defines matching order RPC": "create or replace function public.place_seller_order_v2(" in migration,
+          }
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("PASS: " if passed else "FAIL: ") + name)
+          if failed:
+              raise SystemExit(1)
+          PY
       - name: Check inline JavaScript syntax
         run: |
           python3 - <<'PY'
