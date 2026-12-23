@@ -911,3 +911,10 @@ This is a read-only production metadata review, not a penetration test or end-to
 - The live seller-store activation function `create_store_for_approved_seller()` is attached to `seller_applications` as an enabled trigger (`seller_application_store_activation`).
 - A unique tracking-code index exists on `seller_orders`, and a unique tracking-code index exists on `store_orders`. However, `store_orders.tracking_code` remains nullable, so uniqueness alone does not guarantee every order has a server-generated tracking code.
 - No unique stock or catalog identity reconciliation was performed; the two product/order models remain separate.
+
+
+## First least-privilege migration draft (2026-12-23)
+
+Created `supabase/migrations/20261223000100_restrict_commission_trigger_rpc.sql` on this work branch. It revokes direct EXECUTE from PUBLIC, anon, and authenticated for the trigger-only function `public.record_seller_commission_on_delivery()`, while leaving the installed trigger itself unchanged. The draft includes manual verification queries and a staging-only behavioral test plan. It has NOT been applied to either Supabase project. Before any application, test that a delivered seller order still records exactly one commission ledger entry and that repeat status updates remain idempotent.
+
+This is a narrow privilege draft only. The customer checkout RPC, cryptographically secure tracking-code generator, administrator role migration, tracking RPC rate limiting, and broader role/policy tests remain separate work items and must not be bundled into an untested production change.
