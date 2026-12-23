@@ -867,3 +867,40 @@ The branch contains only two files in `supabase/migrations/`; other SQL scripts 
 
 ### Next implementation gate
 Before writing a checkout migration, obtain a read-only schema snapshot from the intended Supabase project: table columns/types/constraints/indexes, current function definitions, trigger definitions, grants, and RLS policies for `store_orders`, `seller_orders`, `seller_products`, and `store_products`. Then design and test a transaction-safe checkout RPC against that exact schema. No SQL was run and no Supabase project was modified during this review.
+
+
+## Live production Supabase read-only review (2026-12-23)
+
+Connected to the intended production project `ahfskipmnuntutzsshmx`; project status reported `ACTIVE_HEALTHY`, PostgreSQL 17.12. No rows containing customer personal data were queried. The inspection used schema metadata, policy/function catalogs, migration metadata, and Supabase security checks only. No SQL writes, migrations, deployments, or data changes were made.
+
+### Current schema snapshot
+- The live public schema contains 14 tables. RLS is enabled on all 14 tables inspected.
+- Current table row estimates/counts reported by the table metadata: profiles 3; seller_applications 1; seller_stores 1; seller_products 1; seller_orders 6; customer_profiles 1; marketplace_settings 1; remaining inspected tables 0. These are counts only; no personal rows were read.
+- Live migration history reports four applied migrations: `seller_inventory_stock`, `seller_store_profile_settings`, `seller_product_image_uploads`, and `restore_customer_product_access` (with their recorded versions available from Supabase).
+- The schema has separate catalog/order structures: `store_products` + `store_orders`, and `seller_products` + `seller_orders`. This split needs to be addressed deliberately rather than merged by guesswork.
+
+### Confirmed live checkout and stock behavior
+- `store_orders` has a direct authenticated-customer INSERT policy. Its policy checks ownership, pending status, positive total, and a non-empty JSON array, but does not prove the submitted total matches catalog prices. This confirms the browser-controlled customer checkout risk from the source review.
+- No live customer checkout RPC was found in the public function inventory. Customer checkout therefore still needs a trusted server/database transaction that reads authoritative prices, checks stock, computes totals, and creates a unique server-generated tracking code.
+- Live `place_seller_order_v2` is SECURITY DEFINER and requires a signed-in user. It locks the selected seller product row, checks available stock, decrements stock in the same transaction, and calculates total from the database price. This is a positive live behavior and supersedes the earlier repository-only uncertainty about whether the inventory migration had been applied.
+- However, its tracking code is generated using `md5(random()::text || clock_timestamp()::text)`; replace with a cryptographically strong server-generated token and collision-safe uniqueness handling as a future reviewed change.
+- Seller and admin status update functions restore stock when an order is cancelled. Test idempotency and cancellation transitions before altering this workflow.
+
+### Live security findings
+- Supabase security checks reported 3 anonymous-callable SECURITY DEFINER functions: `record_seller_commission_on_delivery()`, `track_seller_order(...)`, and `track_store_order(...)`. The commission function appears to be a trigger function and should not be an anonymous RPC endpoint; revoke public/anon execution while preserving trigger operation after careful dependency review.
+- Tracking RPCs are intentionally callable without sign-in, but should be rate-limited at an appropriate gateway and return only the minimum information needed. Validate tracking-code entropy, phone matching behavior, and abuse resistance.
+- Nine SECURITY DEFINER functions are callable by authenticated users. Some admin functions perform an internal administrator identity check; nevertheless, public-schema execution grants should be least-privilege and reviewed individually. Trigger-only functions should not be exposed as RPC endpoints.
+- Multiple RLS policies use a fixed administrator email from the JWT. This is brittle compared with a database-controlled admin role/app_metadata authorization model and must be migrated carefully to avoid locking out the real administrator.
+- Supabase reports leaked-password protection is disabled. Enable it through Auth settings after checking current sign-in compatibility and testing.
+- RLS is enabled across the inspected public tables, but RLS being enabled alone does not prove each policy is correct. Policy coverage, grants, function execute permissions, storage policies, and real role-based tests remain required.
+
+### Updated implementation gates
+1. Keep the current production checkout unchanged until a replacement customer checkout transaction is designed against the live schema and tested on an isolated non-production database.
+2. Review and narrow EXECUTE grants for all SECURITY DEFINER functions; specifically remove anon execution from trigger-only functions, and protect tracking RPCs with rate limiting and minimal responses.
+3. Replace fixed-email authorization with a controlled administrator role/claim and test migration rollback/access continuity.
+4. Replace seller tracking-code generation with a cryptographically secure generator and enforce a unique constraint/index; test collision handling.
+5. Enable leaked-password protection and run customer, seller, and administrator sign-in regression tests.
+6. Reconcile the two catalog/order models and test the full lifecycle: seller approval, product publication, checkout, inventory reservation, cancellation/restock, tracking, commission, and reviews.
+
+### Scope and release status
+This is a read-only production metadata review, not a penetration test or end-to-end user-flow test. The live production database and website remain unchanged. Do not deploy or apply SQL until a tested migration and explicit production-release approval exist.
