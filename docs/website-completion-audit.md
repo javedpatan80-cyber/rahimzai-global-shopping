@@ -818,3 +818,29 @@ Reviewed the current `main/index.html` source read-only. This is a static source
 4. Add and validate security headers in a staging deployment before production.
 
 No production files, database policies, secrets, or deployments were changed by this review.
+
+
+## Checkout flow review (2026-12-23)
+
+Reviewed the complete customer cart checkout function in `index.html` and the two SQL migration files present under `supabase/migrations/` on this branch.
+
+### Confirmed implementation
+- The browser calculates line totals and the grand total from cart values.
+- The browser creates the `RGS-` tracking code using `Math.random()`.
+- The browser directly inserts the customer-supplied `items`, `total`, `tracking_code`, name, phone and delivery address into `public.store_orders` through the Supabase client.
+- After the insert succeeds, the page opens WhatsApp with the order details. This is not a payment transaction.
+- The currently checked-in migration files define marketplace commissions and restore customer product/profile table privileges. They do not define a secure customer checkout RPC or server-side tracking-code generator.
+
+### High-priority correctness and security issue
+A browser-controlled order payload must not be the authority for product price, stock, line totals, order total, or tracking-code uniqueness. A modified client could attempt to submit a different price/total or a reused tracking code. RLS can restrict who may insert rows, but it does not by itself prove that the submitted amounts match current catalog prices.
+
+### Required safe design before changing checkout
+1. Add a database function (or trusted server endpoint) that accepts product IDs, quantities, and delivery details only.
+2. Read current product names/prices/currency and stock from the database inside that trusted transaction; reject inactive, unavailable, or invalid products.
+3. Calculate totals on the server, reserve/decrement stock atomically where applicable, and create the order in one transaction.
+4. Generate a cryptographically strong unique tracking code on the server and enforce a UNIQUE constraint/index on the database column.
+5. Return only the saved order summary and tracking code; open WhatsApp only after confirmed database success.
+6. Test duplicate submissions, stale prices, insufficient stock, invalid IDs, RLS, and phone/code privacy with non-production test accounts.
+
+### Release decision
+Do not patch the live checkout by merely moving random-code generation to another browser function. The schema and existing production constraints must be inspected first. No checkout code, database schema, RLS policy, production data, or deployment was changed during this review.
