@@ -844,3 +844,26 @@ A browser-controlled order payload must not be the authority for product price, 
 
 ### Release decision
 Do not patch the live checkout by merely moving random-code generation to another browser function. The schema and existing production constraints must be inspected first. No checkout code, database schema, RLS policy, production data, or deployment was changed during this review.
+
+
+## Database order-schema review (2026-12-23)
+
+Read the checked-in SQL files `supabase/orders.sql`, `supabase/customer-accounts.sql`, `supabase/seller-orders.sql`, `supabase/order-status-workflow.sql`, and `supabase/security-hardening.sql` on this branch. This reviews repository files only; it does not establish which SQL scripts were applied to either Supabase project.
+
+### Customer `store_orders`
+- `orders.sql` defines a partial unique index on non-null `tracking_code`, but does not make the code non-null or generate it in the database.
+- The later customer-accounts SQL restricts customer order inserts to authenticated users and their own `customer_id`, which is a useful ownership check.
+- However, it still grants customers direct INSERT on `store_orders` and does not constrain `items`/ `total` against authoritative catalog rows. The browser can submit client-calculated totals. No server-side customer checkout RPC is present in these reviewed files.
+- The tracking RPC returns order details when both tracking code and phone match. Because this function is callable by anonymous users, rate limiting and careful minimization of returned personal/order data need separate consideration.
+
+### Seller `seller_orders`
+- `place_seller_order_v2` reads the current seller product price in SQL, which is better than trusting a browser-supplied price.
+- The checked-in function generates tracking codes with an MD5 hash of `random()` and clock time; this is not a cryptographically strong token generator.
+- The reviewed function does not reserve/decrement stock while placing an order, even though the status workflow restores stock on cancellation. Concurrent orders can therefore exceed available stock unless another active database mechanism prevents it.
+- The two versions of `place_seller_order_v2` differ: the seller-orders file allows anonymous calls; customer-accounts later replaces it with an authenticated-only version. The actual deployed definition must be checked before any migration is designed.
+
+### Important migration-state uncertainty
+The branch contains only two files in `supabase/migrations/`; other SQL scripts live in `supabase/` as manually runnable setup scripts. Repository presence does not prove execution order or live database state. A separate atomic-inventory migration previously referenced in project history is not present in this branch's migrations directory. Do not apply or infer it from the filename alone.
+
+### Next implementation gate
+Before writing a checkout migration, obtain a read-only schema snapshot from the intended Supabase project: table columns/types/constraints/indexes, current function definitions, trigger definitions, grants, and RLS policies for `store_orders`, `seller_orders`, `seller_products`, and `store_products`. Then design and test a transaction-safe checkout RPC against that exact schema. No SQL was run and no Supabase project was modified during this review.
