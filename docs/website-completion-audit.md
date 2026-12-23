@@ -904,3 +904,10 @@ Connected to the intended production project `ahfskipmnuntutzsshmx`; project sta
 
 ### Scope and release status
 This is a read-only production metadata review, not a penetration test or end-to-end user-flow test. The live production database and website remain unchanged. Do not deploy or apply SQL until a tested migration and explicit production-release approval exist.
+
+
+### Trigger and index verification (additional live read-only check)
+- The live commission recorder `record_seller_commission_on_delivery()` is attached to `seller_orders` as an enabled trigger (`trg_record_seller_commission_on_delivery`). It is not intended to be called directly through the public RPC API. Its anonymous EXECUTE grant is therefore unnecessary and should be revoked after confirming the trigger continues to execute under its owner/trigger context.
+- The live seller-store activation function `create_store_for_approved_seller()` is attached to `seller_applications` as an enabled trigger (`seller_application_store_activation`).
+- A unique tracking-code index exists on `seller_orders`, and a unique tracking-code index exists on `store_orders`. However, `store_orders.tracking_code` remains nullable, so uniqueness alone does not guarantee every order has a server-generated tracking code.
+- No unique stock or catalog identity reconciliation was performed; the two product/order models remain separate.
